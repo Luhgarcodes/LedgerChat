@@ -16,6 +16,11 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "postgresql+psycopg://postgres:password@localhost:5432/banking_ai"
 
+    # Required: no default, so the app refuses to start without a real secret.
+    JWT_SECRET_KEY: str
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 30
+
     @field_validator("DATABASE_URL")
     @classmethod
     def use_psycopg_driver(cls, v: str) -> str:

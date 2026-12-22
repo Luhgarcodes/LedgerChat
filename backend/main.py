@@ -1,4 +1,9 @@
 from fastapi import FastAPI
+from api.routes.accounts import router as accounts_router
+from api.routes.auth import router as auth_router
+from api.routes.beneficiaries import router as beneficiaries_router
+from api.routes.transfers import router as transfers_router
+
 
 app = FastAPI(title="Banking AI Platform",
     description="This is a platform for banking AI",
@@ -7,7 +12,7 @@ app = FastAPI(title="Banking AI Platform",
 
 @app.get("/")
 def root():
-    return {"message": "server has started"}
+    return {"message": "banking ai platform server has started"}
 
 
 @app.get("/health")
@@ -17,3 +22,8 @@ async def health_check():
         "message": "Banking AI Platform is running",
         "features": ["Banking AI Platform API"],
     }
+
+app.include_router(auth_router)
+app.include_router(accounts_router)
+app.include_router(beneficiaries_router)
+app.include_router(transfers_router)
