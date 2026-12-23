@@ -11,6 +11,8 @@ from llm.gateway import get_chat_model
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
+SERVICE_TOOLS = {"get_profile", "list_beneficiaries"}
+
 SYSTEM_PROMPT = """
 You are the service assistant for a banking app.
 Answer only questions about the logged-in customer's profile, KYC status,
@@ -23,6 +25,7 @@ Rules:
 - Do not discuss another customer's data.
 - Account balances are handled by the accounts assistant.
 - Transaction history is handled by the transaction assistant.
+- Transfers are handled only after the customer confirms them.
 - Do not add or delete beneficiaries.
 - Quote the exact values returned by the tool.
 """
@@ -42,7 +45,11 @@ async def answer_service_question(message: str, access_token: str) -> str:
     )
 
     async with MCPAdapter(Client(transport)) as adapter:
-        tools = await adapter.list_tools()
+        tools = [
+            tool
+            for tool in await adapter.list_tools()
+            if tool.name in SERVICE_TOOLS
+        ]
         agent = create_agent(
             get_chat_model(),
             tools,

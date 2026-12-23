@@ -1,9 +1,14 @@
-from api.schemas import BeneficiaryOut, CustomerOut
-from database.models import Beneficiary
-from mcp.server.mcpserver import MCPServer
-from sqlalchemy import select
-from mcp_servers.auth import _current_customer
+import uuid
+from decimal import Decimal
+
+from api.schemas import BeneficiaryOut, CustomerOut, PendingTransfer, TransferOut
+from database.models import Account, Beneficiary
 from database.session import SessionLocal
+from mcp.server.mcpserver import MCPServer
+from mcp_servers.auth import _current_customer
+from services.errors import ServiceError
+from services.transfers import MAX_TRANSFER_AMOUNT, transfer_funds
+from sqlalchemy import select
 
 
 mcp = MCPServer("services_server")
@@ -30,7 +35,112 @@ async def list_beneficiaries() -> list[BeneficiaryOut]:
         return [BeneficiaryOut.model_validate(benf) for benf in beneficiaries]
 
 
+@mcp.tool()
+async def preview_transfer(
+    from_account_number: str,
+    to_account_number: str,
+    amount: Decimal,
+    description: str | None = None,
+) -> PendingTransfer:
+    """Validate a transfer and return a pending confirmation payload. Does not move money."""
+    amount = Decimal(amount).quantize(Decimal("0.01"))
+    with SessionLocal() as db:
+        customer = _current_customer(db)
+        if from_account_number == to_account_number:
+            raise ValueError("Cannot transfer to the same account")
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero")
+        if amount > MAX_TRANSFER_AMOUNT:
+            raise ValueError(
+                f"Amount exceeds the per-transfer limit of {MAX_TRANSFER_AMOUNT}"
+            )
+        if customer.kyc_status != "verified":
+            raise ValueError("KYC verification is required to transfer funds")
 
-        
+        from_account = db.scalar(
+            select(Account).where(
+                Account.customer_id == customer.id,
+                Account.account_number == from_account_number,
+            )
+        )
+        if from_account is None:
+            raise ValueError("Source account not found")
+
+        to_account = db.scalar(
+            select(Account).where(Account.account_number == to_account_number)
+        )
+        beneficiary = db.scalar(
+            select(Beneficiary).where(
+                Beneficiary.customer_id == customer.id,
+                Beneficiary.account_number == to_account_number,
+            )
+        )
+        own_destination = (
+            to_account is not None and to_account.customer_id == customer.id
+        )
+        if not own_destination:
+            if beneficiary is None:
+                raise ValueError(
+                    "Destination must be one of your accounts or a saved beneficiary"
+                )
+            if to_account is None:
+                raise ValueError("Transfers to other banks are not supported yet")
+
+        if from_account.status != "active":
+            raise ValueError("Source account is not active")
+        if to_account.status != "active":
+            raise ValueError("Destination account is not active")
+        if from_account.currency != to_account.currency:
+            raise ValueError("Currency mismatch between accounts")
+        if from_account.balance < amount:
+            raise ValueError("Insufficient funds")
+
+        from_label = f"{from_account.account_type} {from_account.account_number}"
+        if beneficiary is not None:
+            to_label = beneficiary.nickname or beneficiary.name
+        else:
+            to_label = f"{to_account.account_type} {to_account.account_number}"
+
+        return PendingTransfer(
+            from_account_number=from_account_number,
+            to_account_number=to_account_number,
+            amount=amount,
+            description=description,
+            to_label=to_label,
+            from_label=from_label,
+            idempotency_key=str(uuid.uuid4()),
+        )
+
+
+@mcp.tool()
+async def execute_transfer(
+    from_account_number: str,
+    to_account_number: str,
+    amount: Decimal,
+    description: str | None = None,
+    idempotency_key: str | None = None,
+) -> TransferOut:
+    """Execute a confirmed transfer for the logged-in customer."""
+    with SessionLocal() as db:
+        customer = _current_customer(db)
+        try:
+            result, _created = transfer_funds(
+                db,
+                customer,
+                from_account_number=from_account_number,
+                to_account_number=to_account_number,
+                amount=amount,
+                description=description,
+                idempotency_key=idempotency_key,
+            )
+        except ServiceError as exc:
+            db.rollback()
+            raise ValueError(exc.message) from exc
+        return TransferOut.model_validate(result)
+
+
+
+
+
 if __name__ == "__main__":
     mcp.run()

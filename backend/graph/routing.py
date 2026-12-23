@@ -15,7 +15,7 @@ Choose:
 """
 
 class RouteDecision(BaseModel):
-    route: Literal["accounts", "transactions", "services", "unsupported"] = Field(
+    route: Literal["accounts", "transactions", "services", "unsupported", "transfer"] = Field(
         description="The specialist that should handle this message."
     )
  
