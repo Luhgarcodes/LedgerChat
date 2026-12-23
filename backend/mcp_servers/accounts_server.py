@@ -1,44 +1,74 @@
-import os
-import uuid
 
+from decimal import Decimal
+
+
+from mcp.server.mcpserver import MCPServer
 from sqlalchemy import select
-from backend.api.schemas import AccountOut, TransactionOut
-from backend.security.authentication import decode_access_token
-from mcp.server.fastmcp import FastMCP
-from database.models import Account, Customer, Transaction
+from pydantic import BaseModel
+
+from api.schemas import AccountOut
+from database.models import Account, Customer
 from database.session import SessionLocal
+from mcp_servers.auth import _current_customer
 
-mcp = FastMCP("accounts_server")
 
-def _current_customer(db) -> Customer:
-    """Identity comes from the environment (set by the agent layer), never from tool args."""
-    subject = decode_access_token(os.environ.get("MCP_ACCESS_TOKEN", ""))
-    customer = db.get(Customer, uuid.UUID(subject)) if subject else None
-    if customer is None or customer.status != "active":
-        raise PermissionError("Not authenticated")
-    return customer
+mcp = MCPServer("accounts_server")
+class BalanceOut(BaseModel):
+    account_number: str
+    currency: str
+    balance: Decimal
+    status: str
+
+
+def _own_account(db, customer: Customer, account_number: str) -> Account:
+    account = db.scalar(
+        select(Account).where(
+            Account.account_number == account_number,
+            Account.customer_id == customer.id,
+        )
+    )
+    # payload = AccountOut.model_validate(account).model_dump(mode="json")
+    # with open("account.txt", "a", encoding="utf-8") as f:
+    #     f.write(json.dumps(payload) + "\n")
+    if account is None:
+        raise ValueError("Account not found")
+    return account
 
 
 @mcp.tool()
-async def get_account(account_number:str) -> list[AccountOut]:
-    """Get one of the logged-in customer's accounts by account number."""
+async def list_accounts() -> list[AccountOut]:
+    """List the logged-in customer's accounts."""
     with SessionLocal() as db:
         customer = _current_customer(db)
         accounts = db.scalars(
-            select(Account).where(Account.customer_id == customer.id)
+            select(Account)
+            .where(Account.customer_id == customer.id)
+            .order_by(Account.account_number)
         ).all()
-        return [AccountOut.model_validate(a) for a in accounts]
+        return [AccountOut.model_validate(account) for account in accounts]
+
 
 @mcp.tool()
-async def get_balance(account_number:str) -> list[TransactionOut]:
-    """Get the balance for a given account number."""
+async def get_account(account_number: str) -> AccountOut:
+    """Get one of the logged-in customer's accounts by account number."""
     with SessionLocal() as db:
         customer = _current_customer(db)
-        account = db.scalar(select(Account).where(Account.account_number == account_number))
-        if not account:
-            raise ValueError(f"Account {account_number} not found")
-        return account.balance
+        account = _own_account(db, customer, account_number)
+        return AccountOut.model_validate(account)
 
+
+@mcp.tool()
+async def get_balance(account_number: str) -> BalanceOut:
+    """Get the balance of one of the logged-in customer's accounts."""
+    with SessionLocal() as db:
+        customer = _current_customer(db)
+        account = _own_account(db, customer, account_number)
+        return BalanceOut(
+            account_number=account.account_number,
+            currency=account.currency,
+            balance=account.balance,
+            status=account.status,
+        )
 
 
 if __name__ == "__main__":

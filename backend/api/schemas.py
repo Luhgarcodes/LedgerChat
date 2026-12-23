@@ -90,3 +90,13 @@ class TransferOut(BaseModel):
     status: str
     balance_after: Decimal
     created_at: datetime
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class ChatReply(BaseModel):
+    reply: str

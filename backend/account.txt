@@ -1,0 +1,1 @@
+{"account_number": "1000000001", "account_type": "savings", "currency": "INR", "balance": "44499.50", "status": "active"}{"account_number": "1000000001", "account_type": "savings", "currency": "INR", "balance": "44499.50", "status": "active"}

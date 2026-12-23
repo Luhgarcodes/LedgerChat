@@ -3,6 +3,7 @@ from api.routes.accounts import router as accounts_router
 from api.routes.auth import router as auth_router
 from api.routes.beneficiaries import router as beneficiaries_router
 from api.routes.transfers import router as transfers_router
+from api.routes.chat import router as chat_router
 
 
 app = FastAPI(title="Banking AI Platform",
@@ -27,3 +28,4 @@ app.include_router(auth_router)
 app.include_router(accounts_router)
 app.include_router(beneficiaries_router)
 app.include_router(transfers_router)
+app.include_router(chat_router)
