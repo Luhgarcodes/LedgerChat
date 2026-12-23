@@ -51,7 +51,7 @@ export function ChatApp() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   async function loadOverview() {
     const response = await fetch("/api/overview");
@@ -73,7 +73,11 @@ export function ChatApp() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
   async function sendMessage(raw: string) {
@@ -155,23 +159,23 @@ export function ChatApp() {
     void sendMessage(input);
   }
 
-  const sidebar = (
-    <ChatSidebar
-      overview={overview}
-      loading={overviewLoading}
-      onPrompt={(message) => {
-        setMenuOpen(false);
-        void sendMessage(message);
-      }}
-      onLogout={() => void logout()}
-    />
-  );
+  const sidebarProps = {
+    overview,
+    loading: overviewLoading,
+    onPrompt: (message: string) => {
+      setMenuOpen(false);
+      void sendMessage(message);
+    },
+    onLogout: () => void logout(),
+  };
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
-      <aside className="hidden w-80 shrink-0 border-r md:block">{sidebar}</aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b px-4 py-3">
+      <aside className="hidden h-full min-h-0 w-80 shrink-0 overflow-hidden border-r md:block">
+        <ChatSidebar {...sidebarProps} />
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger
               render={
@@ -185,7 +189,7 @@ export function ChatApp() {
               <SheetHeader className="sr-only">
                 <SheetTitle>Accounts</SheetTitle>
               </SheetHeader>
-              {sidebar}
+              <ChatSidebar {...sidebarProps} />
             </SheetContent>
           </Sheet>
           <div className="min-w-0">
@@ -197,7 +201,7 @@ export function ChatApp() {
           </div>
         </header>
 
-        <ScrollArea className="flex-1">
+        <ScrollArea viewportRef={viewportRef} className="min-h-0 flex-1">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
             {messages.map((message, index) => (
               <div
@@ -258,13 +262,12 @@ export function ChatApp() {
                 Checking your accounts...
               </p>
             ) : null}
-            <div ref={bottomRef} />
           </div>
         </ScrollArea>
 
         <form
           onSubmit={onSubmit}
-          className="border-t bg-background px-4 py-3"
+          className="shrink-0 border-t bg-background px-4 py-3"
         >
           <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
             <Textarea

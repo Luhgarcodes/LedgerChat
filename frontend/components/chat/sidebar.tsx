@@ -22,7 +22,7 @@ export function ChatSidebar({
   onLogout: () => void;
 }) {
   return (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center gap-2 px-4 py-4">
         <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
           <LandmarkIcon className="size-4" />
@@ -33,7 +33,7 @@ export function ChatSidebar({
         </div>
       </div>
       <Separator />
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {loading || !overview ? (
           <div className="grid gap-3">
             <Skeleton className="h-12 w-full" />
