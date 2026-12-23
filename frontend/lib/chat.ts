@@ -1,3 +1,4 @@
+import { backendFetch } from "@/lib/backend";
 import type { ChatResponse, PendingAction } from "@/lib/types";
 
 type ChatContext = {
@@ -11,12 +12,15 @@ export async function handleChat({
   message,
   pending,
 }: ChatContext): Promise<ChatResponse> {
-  // Implement chat handling here: parse `message`, call the banking API with
-  // `token`, and honor `pending` for confirm/cancel flows.
-  void token;
   void pending;
 
+  const data = await backendFetch<{ reply: string }>("/chat", {
+    token,
+    method: "POST",
+    body: { message },
+  });
+
   return {
-    reply: `Received: ${message}`,
+    reply: data.reply,
   };
 }

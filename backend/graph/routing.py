@@ -12,7 +12,6 @@ Choose:
 - transactions: transaction history, a transaction reference, amount, or status
 - services: profile, name, email, KYC status, or saved beneficiaries
 - unsupported: transfers, adding or deleting beneficiaries, policies, or anything else
-Return only the route.
 """
 
 class RouteDecision(BaseModel):
@@ -21,11 +20,11 @@ class RouteDecision(BaseModel):
     )
  
 async def classify_route(message:str, state:ChatState) -> RouteDecision:
-    model = get_chat_model().with_structured_output(RouteDecision)
+    model = get_chat_model().with_structured_output(RouteDecision,method="json_schema")
     decision = await model.ainvoke(
         [
             {"role": "system", "content": ROUTER_PROMPT},
             {"role": "user", "content": message},
         ]
     )
-    return decision.route
+    return decision.route if isinstance(decision, RouteDecision) else RouteDecision(route=decision)

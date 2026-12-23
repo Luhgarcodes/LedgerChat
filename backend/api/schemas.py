@@ -91,12 +91,23 @@ class TransferOut(BaseModel):
     balance_after: Decimal
     created_at: datetime
 
+class PendingTransfer(BaseModel):
+    type: str = "transfer"
+    from_account_number: str
+    to_account_number: str
+    amount: Decimal
+    description: str | None = None
+    to_label: str
+    from_label: str
+    idempotency_key: str
+
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     message: str = Field(min_length=1, max_length=2000)
-
+    pending: PendingTransfer | None = None
 
 class ChatReply(BaseModel):
     reply: str
+    pending: PendingTransfer | None = None

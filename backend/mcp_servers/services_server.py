@@ -30,6 +30,7 @@ async def list_beneficiaries() -> list[BeneficiaryOut]:
         return [BeneficiaryOut.model_validate(benf) for benf in beneficiaries]
 
 
+
         
 if __name__ == "__main__":
     mcp.run()

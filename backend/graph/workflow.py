@@ -1,10 +1,10 @@
 from langgraph.graph import StateGraph, START, END
 
-from backend.agents import accounts_agent
-from backend.agents.service_agent import answer_service_question
-from backend.agents.transaction_agent import answer_transaction_question
-from backend.graph.routing import classify_route
-from backend.graph.state import ChatState
+from agents.accounts_agent import answer_account_question
+from agents.service_agent import answer_service_question
+from agents.transaction_agent import answer_transaction_question
+from graph.routing import classify_route
+from graph.state import ChatState
 
 
 async def route_node(state:ChatState)->dict:
@@ -12,7 +12,8 @@ async def route_node(state:ChatState)->dict:
     return {"route": route}
 
 async def accounts_node(state:ChatState)->dict:
-    reply = await accounts_agent.ainvoke(state["message"], state["access_token"])
+    reply = await answer_account_question(state["message"], state["access_token"])
+    return {"reply": reply}
 
 
 async def transactions_node(state: ChatState) -> dict:

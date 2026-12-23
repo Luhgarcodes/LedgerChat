@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import logging
 
-from agents.accounts_agent import answer_account_question
+from fastapi import APIRouter, Depends, HTTPException, status
+from groq import RateLimitError
+
+from agents.coordinator import answer_customer_question
 from api.dependencies.auth import get_current_customer, oauth2_scheme
 from api.schemas import ChatReply, ChatRequest
 from database.models import Customer
@@ -16,7 +19,7 @@ async def chat(
 ):
     """Answer an accounts question for the logged-in customer."""
     try:
-        reply = await answer_account_question(body.message, token)
+        reply = await answer_customer_question(body.message, token)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
