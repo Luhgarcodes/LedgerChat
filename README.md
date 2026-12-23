@@ -1,7 +1,7 @@
 banking-ai-platform/
 │
 ├── frontend/
-│   └── angular-chat/
+│   └── Next.js chat UI (shadcn)
 │
 ├── backend/
 │   ├── main.py
@@ -66,3 +66,20 @@ banking-ai-platform/
 ├── Dockerfile
 ├── requirements.txt
 └── README.md
+
+## Run locally
+
+Backend (from `backend/`):
+
+```bash
+uvicorn main:app --reload --port 8000
+```
+
+Frontend (from `frontend/`):
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and sign in with a seeded customer, for example `aarav.sharma@example.com` / `Password@123`.
