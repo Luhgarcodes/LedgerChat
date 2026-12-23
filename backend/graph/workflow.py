@@ -1,17 +1,30 @@
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 
 from agents.accounts_agent import answer_account_question
 from agents.service_agent import answer_service_question
 from agents.transaction_agent import answer_transaction_question
+from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
 from graph.routing import classify_route
 from graph.state import ChatState
 
+CONFIRM_MESSAGES = {"confirm", "yes"}
+CANCEL_MESSAGES = {"cancel"}
 
-async def route_node(state:ChatState)->dict:
+
+async def route_node(state: ChatState) -> dict:
+    pending = state.get("pending")
+    message = state["message"].strip().lower()
+    if pending:
+        if message in CONFIRM_MESSAGES:
+            return {"route": "execute"}
+        if message in CANCEL_MESSAGES:
+            return {"route": "cancel"}
+
     route = await classify_route(state["message"], state)
     return {"route": route}
 
-async def accounts_node(state:ChatState)->dict:
+
+async def accounts_node(state: ChatState) -> dict:
     reply = await answer_account_question(state["message"], state["access_token"])
     return {"reply": reply}
 
@@ -20,28 +33,66 @@ async def transactions_node(state: ChatState) -> dict:
     reply = await answer_transaction_question(state["message"], state["access_token"])
     return {"reply": reply}
 
+
 async def services_node(state: ChatState) -> dict:
     reply = await answer_service_question(state["message"], state["access_token"])
     return {"reply": reply}
+
+
+async def transfer_node(state: ChatState) -> dict:
+    try:
+        reply, pending = await preview_chat_transfer(
+            state["message"],
+            state["access_token"],
+        )
+        return {"reply": reply, "pending": pending}
+    except Exception as exc:
+        return {
+            "reply": str(exc) or "The transfer could not be prepared.",
+            "pending": None,
+        }
+
+
+async def execute_node(state: ChatState) -> dict:
+    try:
+        reply = await execute_chat_transfer(state.get("pending"), state["access_token"])
+        return {"reply": reply, "pending": None}
+    except Exception as exc:
+        return {
+            "reply": str(exc) or "The transfer could not be completed.",
+            "pending": state.get("pending"),
+        }
+
+
+async def cancel_node(state: ChatState) -> dict:
+    return {
+        "reply": "The transfer was cancelled.",
+        "pending": None,
+    }
+
 
 async def unsupported_node(state: ChatState) -> dict:
     return {
         "reply": (
             "I can help with accounts, transactions, profile, KYC, "
-            "and saved beneficiaries. Transfers and policy questions "
+            "saved beneficiaries, and transfers. Policy questions "
             "are not available in chat yet."
         )
     }
 
+
 def choose_route(state: ChatState) -> str:
     return state["route"]
 
-ROUTE_MAP={
+
+ROUTE_MAP = {
     "accounts": "accounts",
     "transactions": "transactions",
     "services": "services",
+    "transfer": "transfer",
+    "execute": "execute",
+    "cancel": "cancel",
     "unsupported": "unsupported",
-   
 }
 
 
@@ -51,20 +102,19 @@ def build_chat_graph():
     graph.add_node("accounts", accounts_node)
     graph.add_node("transactions", transactions_node)
     graph.add_node("services", services_node)
+    graph.add_node("transfer", transfer_node)
+    graph.add_node("execute", execute_node)
+    graph.add_node("cancel", cancel_node)
     graph.add_node("unsupported", unsupported_node)
-
 
     graph.add_edge(START, "route")
     graph.add_conditional_edges("route", choose_route, ROUTE_MAP)
     graph.add_edge("accounts", END)
     graph.add_edge("transactions", END)
     graph.add_edge("services", END)
+    graph.add_edge("transfer", END)
+    graph.add_edge("execute", END)
+    graph.add_edge("cancel", END)
     graph.add_edge("unsupported", END)
 
     return graph.compile()
-
-
-if __name__ == "__main__":
-    graph = build_chat_graph()
-    graph.compile()
-    graph.invoke({"message": "I want to know my account balance.", "access_token": "1234567890"})

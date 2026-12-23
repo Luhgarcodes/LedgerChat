@@ -12,15 +12,20 @@ export async function handleChat({
   message,
   pending,
 }: ChatContext): Promise<ChatResponse> {
-  void pending;
-
-  const data = await backendFetch<{ reply: string }>("/chat", {
+  const data = await backendFetch<{
+    reply: string;
+    pending?: PendingAction | null;
+  }>("/chat", {
     token,
     method: "POST",
-    body: { message },
+    body: { message, pending },
   });
 
   return {
     reply: data.reply,
+    pending: data.pending ?? null,
+    widgets: data.pending
+      ? [{ type: "confirm", pending: data.pending }]
+      : undefined,
   };
 }

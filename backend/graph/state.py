@@ -1,8 +1,16 @@
 from typing import Literal, TypedDict
 
-from backend.api.schemas import PendingTransfer
+from api.schemas import PendingTransfer
 
-RouteName = Literal["accounts", "transactions", "services", "transfer","unsupported"]
+RouteName = Literal[
+    "accounts",
+    "transactions",
+    "services",
+    "transfer",
+    "execute",
+    "cancel",
+    "unsupported",
+]
 
 
 class ChatState(TypedDict):

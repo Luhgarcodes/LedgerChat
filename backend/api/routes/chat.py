@@ -1,14 +1,14 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from groq import RateLimitError
 
 from agents.coordinator import answer_customer_question
 from api.dependencies.auth import get_current_customer, oauth2_scheme
-from api.schemas import ChatReply, ChatRequest
+from api.schemas import ChatReply, ChatRequest, PendingTransfer
 from database.models import Customer
 
 router = APIRouter(tags=["chat"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/chat", response_model=ChatReply)
@@ -17,16 +17,23 @@ async def chat(
     token: str = Depends(oauth2_scheme),
     customer: Customer = Depends(get_current_customer),
 ):
-    """Answer an accounts question for the logged-in customer."""
+    """Answer a banking question for the logged-in customer."""
     try:
-        reply = await answer_customer_question(body.message, token)
+        reply, pending = await answer_customer_question(
+            body.message,
+            token,
+            body.pending,
+        )
     except Exception:
+        logger.exception("Chat coordinator failed")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The accounts assistant could not answer right now.",
+            detail="The banking assistant could not answer right now.",
         )
 
     if not isinstance(reply, str):
         reply = str(reply)
+    if isinstance(pending, dict):
+        pending = PendingTransfer.model_validate(pending)
 
-    return ChatReply(reply=reply)
+    return ChatReply(reply=reply, pending=pending)

@@ -5,6 +5,7 @@ from api.schemas import BeneficiaryOut, CustomerOut, PendingTransfer, TransferOu
 from database.models import Account, Beneficiary
 from database.session import SessionLocal
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_servers.auth import _current_customer
 from services.errors import ServiceError
 from services.transfers import MAX_TRANSFER_AMOUNT, transfer_funds
@@ -47,15 +48,15 @@ async def preview_transfer(
     with SessionLocal() as db:
         customer = _current_customer(db)
         if from_account_number == to_account_number:
-            raise ValueError("Cannot transfer to the same account")
+            raise ToolError("Cannot transfer to the same account")
         if amount <= 0:
-            raise ValueError("Amount must be greater than zero")
+            raise ToolError("Amount must be greater than zero")
         if amount > MAX_TRANSFER_AMOUNT:
-            raise ValueError(
+            raise ToolError(
                 f"Amount exceeds the per-transfer limit of {MAX_TRANSFER_AMOUNT}"
             )
         if customer.kyc_status != "verified":
-            raise ValueError("KYC verification is required to transfer funds")
+            raise ToolError("KYC verification is required to transfer funds")
 
         from_account = db.scalar(
             select(Account).where(
@@ -64,7 +65,7 @@ async def preview_transfer(
             )
         )
         if from_account is None:
-            raise ValueError("Source account not found")
+            raise ToolError("Source account not found")
 
         to_account = db.scalar(
             select(Account).where(Account.account_number == to_account_number)
@@ -80,20 +81,20 @@ async def preview_transfer(
         )
         if not own_destination:
             if beneficiary is None:
-                raise ValueError(
+                raise ToolError(
                     "Destination must be one of your accounts or a saved beneficiary"
                 )
             if to_account is None:
-                raise ValueError("Transfers to other banks are not supported yet")
+                raise ToolError("Transfers to other banks are not supported yet")
 
         if from_account.status != "active":
-            raise ValueError("Source account is not active")
+            raise ToolError("Source account is not active")
         if to_account.status != "active":
-            raise ValueError("Destination account is not active")
+            raise ToolError("Destination account is not active")
         if from_account.currency != to_account.currency:
-            raise ValueError("Currency mismatch between accounts")
+            raise ToolError("Currency mismatch between accounts")
         if from_account.balance < amount:
-            raise ValueError("Insufficient funds")
+            raise ToolError("Insufficient funds")
 
         from_label = f"{from_account.account_type} {from_account.account_number}"
         if beneficiary is not None:
@@ -135,7 +136,7 @@ async def execute_transfer(
             )
         except ServiceError as exc:
             db.rollback()
-            raise ValueError(exc.message) from exc
+            raise ToolError(exc.message) from exc
         return TransferOut.model_validate(result)
 
 
