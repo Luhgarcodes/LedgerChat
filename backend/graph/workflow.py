@@ -1,4 +1,6 @@
+from typing import Literal
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
 from agents.accounts_agent import answer_account_question
 from agents.service_agent import answer_service_question
@@ -6,9 +8,14 @@ from agents.transaction_agent import answer_transaction_question
 from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
 from graph.routing import classify_route
 from graph.state import ChatState
+from graph.checkpoints import checkpointer
 
-CONFIRM_MESSAGES = {"confirm", "yes"}
+
+CONFIRM_MESSAGES = {"confirm"}
 CANCEL_MESSAGES = {"cancel"}
+CONFIRM = {"confirm"}
+CANCEL = {"cancel"}
+
 
 
 async def route_node(state: ChatState) -> dict:
@@ -45,13 +52,39 @@ async def transfer_node(state: ChatState) -> dict:
             state["message"],
             state["access_token"],
         )
-        return {"reply": reply, "pending": pending}
+        return {"reply": reply, "pending": pending, "approval_decision": None}
     except Exception as exc:
         return {
             "reply": str(exc) or "The transfer could not be prepared.",
             "pending": None,
+            "approval_decision": None,
         }
 
+
+async def arrpoval_node(state:ChatState) -> Command[Literal["execute", "cancel","approval"]]:
+    pending = state.get("pending")
+    if pending is None:
+        return Command(
+            update={"reply":"There is no transfers waiting for confirmation."},
+            goto="unsupported"
+        )
+    payload = pending.model_dump(mode="json") if hasattr(pending, "model_dump") else pending
+    decision = str(interrupt(
+        {
+            "type":"transfer_approval",
+            "pending":payload,
+            "reply":state.get("reply"),
+        }
+    )).strip().lower()
+
+    if decision in CONFIRM:
+        return Command(update={"approval_decision": "confirm"}, goto="execute")
+    if decision in CANCEL:
+        return Command(update={"approval_decision": "cancel"}, goto="cancel")
+    return Command(
+        update={"reply": "Please reply confirm to send this transfer, or cancel to stop."},
+        goto="approval",
+    )
 
 async def execute_node(state: ChatState) -> dict:
     try:
@@ -117,4 +150,4 @@ def build_chat_graph():
     graph.add_edge("cancel", END)
     graph.add_edge("unsupported", END)
 
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
