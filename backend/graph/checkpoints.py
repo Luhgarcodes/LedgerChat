@@ -1,4 +1,4 @@
-from langgraph.graph import InMemorySaver
+from langgraph.checkpoint.memory import InMemorySaver
 
 
 checkpointer = InMemorySaver()

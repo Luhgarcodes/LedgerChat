@@ -22,7 +22,7 @@ async def chat(
         reply, pending = await answer_customer_question(
             body.message,
             token,
-            body.pending,
+            str(customer.id),
         )
     except Exception:
         logger.exception("Chat coordinator failed")

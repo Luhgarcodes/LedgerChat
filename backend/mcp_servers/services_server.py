@@ -7,6 +7,7 @@ from database.session import SessionLocal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_servers.auth import _current_customer
+from services.audit import record_audit
 from services.errors import ServiceError
 from services.transfers import MAX_TRANSFER_AMOUNT, transfer_funds
 from sqlalchemy import select
@@ -102,7 +103,7 @@ async def preview_transfer(
         else:
             to_label = f"{to_account.account_type} {to_account.account_number}"
 
-        return PendingTransfer(
+        pending = PendingTransfer(
             from_account_number=from_account_number,
             to_account_number=to_account_number,
             amount=amount,
@@ -111,6 +112,19 @@ async def preview_transfer(
             from_label=from_label,
             idempotency_key=str(uuid.uuid4()),
         )
+        record_audit(
+            db,
+            actor_id=customer.id,
+            action="transfer.previewed",
+            entity_type="transfer",
+            details={
+                "amount": str(pending.amount),
+                "currency": from_account.currency,
+                "idempotency_key": pending.idempotency_key,
+            },
+        )
+        db.commit()
+        return pending
 
 
 @mcp.tool()

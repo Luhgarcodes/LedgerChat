@@ -9,23 +9,19 @@ from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
 from graph.routing import classify_route
 from graph.state import ChatState
 from graph.checkpoints import checkpointer
+from services.audit import pending_audit_details, record_customer_event
 
 
-CONFIRM_MESSAGES = {"confirm"}
-CANCEL_MESSAGES = {"cancel"}
+
 CONFIRM = {"confirm"}
 CANCEL = {"cancel"}
 
 
 
 async def route_node(state: ChatState) -> dict:
-    pending = state.get("pending")
-    message = state["message"].strip().lower()
-    if pending:
-        if message in CONFIRM_MESSAGES:
-            return {"route": "execute"}
-        if message in CANCEL_MESSAGES:
-            return {"route": "cancel"}
+    
+    if state.get("pending") is not None:
+        return {"route": "approval"}
 
     route = await classify_route(state["message"], state)
     return {"route": route}
@@ -61,33 +57,60 @@ async def transfer_node(state: ChatState) -> dict:
         }
 
 
-async def arrpoval_node(state:ChatState) -> Command[Literal["execute", "cancel","approval"]]:
+async def approval_decision(state: ChatState) -> Literal["execute", "cancel", "__end__"]:
+    if state.get("pending") is None:
+        return END
+
+    decision = state.get("approval_decision")
+    if decision in CONFIRM:
+        return "execute"
+    if decision in CANCEL:
+        return "cancel"
+    return END
+
+async def approval_node(state: ChatState) -> dict:
     pending = state.get("pending")
     if pending is None:
-        return Command(
-            update={"reply":"There is no transfers waiting for confirmation."},
-            goto="unsupported"
-        )
-    payload = pending.model_dump(mode="json") if hasattr(pending, "model_dump") else pending
-    decision = str(interrupt(
-        {
-            "type":"transfer_approval",
-            "pending":payload,
-            "reply":state.get("reply"),
+        return {
+            "reply": "There is no transfer waiting for confirmation.",
+            "approval_decision": None,
+            "pending": None,
         }
-    )).strip().lower()
+
+    if hasattr(pending, "model_dump"):
+        payload = pending.model_dump(mode="json")
+    else:
+        payload = pending
+
+    decision = str(
+        interrupt(
+            {
+                "type":"transfer_approval",
+                "pending":payload,
+                "reply":state.get("reply"),
+            }
+        )
+    ).strip().lower()
+
+
 
     if decision in CONFIRM:
-        return Command(update={"approval_decision": "confirm"}, goto="execute")
+        return {"approval_decision": "confirm"}
     if decision in CANCEL:
-        return Command(update={"approval_decision": "cancel"}, goto="cancel")
-    return Command(
-        update={"reply": "Please reply confirm to send this transfer, or cancel to stop."},
-        goto="approval",
-    )
+        return {"approval_decision": "cancel"}
+
+    return {
+        "reply": "Please reply confirm to send this transfer, or cancel to stop.",
+        "approval_decision": None,
+    }
 
 async def execute_node(state: ChatState) -> dict:
     try:
+        record_customer_event(
+            state["access_token"],
+            "transfer.approved",
+            pending_audit_details(state.get("pending")),
+        )
         reply = await execute_chat_transfer(state.get("pending"), state["access_token"])
         return {"reply": reply, "pending": None}
     except Exception as exc:
@@ -97,7 +120,13 @@ async def execute_node(state: ChatState) -> dict:
         }
 
 
+
 async def cancel_node(state: ChatState) -> dict:
+    record_customer_event(
+        state["access_token"],
+        "transfer.cancelled",
+        pending_audit_details(state.get("pending")),
+    )
     return {
         "reply": "The transfer was cancelled.",
         "pending": None,
@@ -118,11 +147,17 @@ def choose_route(state: ChatState) -> str:
     return state["route"]
 
 
+def after_transfer(state: ChatState) -> Literal["approval", "__end__"]:
+    if state.get("pending") is not None:
+        return "approval"
+    return END
+
 ROUTE_MAP = {
     "accounts": "accounts",
     "transactions": "transactions",
     "services": "services",
     "transfer": "transfer",
+    "approval": "approval",
     "execute": "execute",
     "cancel": "cancel",
     "unsupported": "unsupported",
@@ -136,6 +171,7 @@ def build_chat_graph():
     graph.add_node("transactions", transactions_node)
     graph.add_node("services", services_node)
     graph.add_node("transfer", transfer_node)
+    graph.add_node("approval", approval_node)
     graph.add_node("execute", execute_node)
     graph.add_node("cancel", cancel_node)
     graph.add_node("unsupported", unsupported_node)
@@ -145,7 +181,18 @@ def build_chat_graph():
     graph.add_edge("accounts", END)
     graph.add_edge("transactions", END)
     graph.add_edge("services", END)
-    graph.add_edge("transfer", END)
+
+    graph.add_conditional_edges(
+        "transfer",
+        after_transfer,
+        {"approval": "approval", END: END},
+    )
+    graph.add_conditional_edges(
+        "approval",
+        approval_decision,
+        {"execute": "execute", "cancel": "cancel", END: END},
+    )
+
     graph.add_edge("execute", END)
     graph.add_edge("cancel", END)
     graph.add_edge("unsupported", END)

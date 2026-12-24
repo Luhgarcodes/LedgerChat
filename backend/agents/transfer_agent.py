@@ -76,19 +76,24 @@ def _unwrap(data):
     if isinstance(data, list):
         return [_unwrap(item) for item in data]
     if isinstance(data, dict):
-        return {key: _unwrap(value) for key, value in data.items()}
+        unwrapped = {key: _unwrap(value) for key, value in data.items()}
+        if set(unwrapped) in ({"result"}, {"root"}):
+            return unwrapped[next(iter(unwrapped))]
+        return unwrapped
     if hasattr(data, "model_dump"):
         return _unwrap(data.model_dump())
     if hasattr(data, "root"):
         return _unwrap(data.root)
+    if hasattr(data, "result") and not isinstance(data, type):
+        return _unwrap(data.result)
     if hasattr(data, "__dict__"):
         values = {
             key: _unwrap(value)
             for key, value in vars(data).items()
             if not key.startswith("_")
         }
-        if set(values) == {"root"}:
-            return values["root"]
+        if set(values) in ({"result"}, {"root"}):
+            return values[next(iter(values))]
         return values
     return data
 

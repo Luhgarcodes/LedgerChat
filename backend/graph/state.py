@@ -7,6 +7,7 @@ RouteName = Literal[
     "transactions",
     "services",
     "transfer",
+    "approval",
     "execute",
     "cancel",
     "unsupported",
@@ -19,3 +20,4 @@ class ChatState(TypedDict):
     pending: PendingTransfer | None
     route: RouteName
     reply: str
+    approval_decision: str | None
