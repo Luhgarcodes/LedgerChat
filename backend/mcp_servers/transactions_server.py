@@ -34,6 +34,18 @@ async def get_transaction(reference:str) -> TransactionOut:
         if not transaction:
             raise ValueError("Transaction not found")
         return TransactionOut.model_validate(transaction)
+@mcp.tool()
+async def get_transaction_by_account(account_number:str) -> TransactionOut:
+    """Get a transaction by account number."""
+    with SessionLocal() as db:
+        customer = _current_customer(db)
+        transactions = db.scalar(
+            select(Transaction).join(Account, Transaction.account_id == Account.id)
+            .where(Account.customer_id == customer.id, Account.account_number == account_number)
+        ).order_by(Transaction.created_at.desc()).all()
+        if not transactions:
+            raise ValueError("Transaction not found")
+        return [TransactionOut.model_validate(transaction) for transaction in transactions]
 
 
 
