@@ -24,6 +24,7 @@ import type {
   Overview,
   PendingAction,
 } from "@/lib/types";
+import { MarkdownMessage } from "./markdown-message";
 
 const STARTER: ChatMessage = {
   id: "welcome",
@@ -220,7 +221,10 @@ export function ChatApp() {
                       : "bg-muted"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  {message.role === "assistant" ? <MarkdownMessage content={message.content} /> : <p className="whitespace-pre-wrap">{message.content}</p>}
+
+                  
+
                   {message.widgets ? (
                     <ChatWidgets
                       widgets={message.widgets}

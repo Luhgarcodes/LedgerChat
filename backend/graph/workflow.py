@@ -56,7 +56,7 @@ async def route_node(state: ChatState) -> dict:
         routesIntentDecisions,
         key=lambda item: AGENT_ORDER.index(item.route),
     )
-    return {"routesIntentDecisions": merge_route_intents(routesIntentDecisions)}
+    return {"routesIntentDecisions": routesIntentDecisions}
 
 
 async def accounts_node(state: ChatState) -> dict:
@@ -210,20 +210,20 @@ def after_transfer(state: ChatState) -> Literal["approval", "__end__"]:
         return "approval"
     return END
 
-def merge_route_intents(items: list[RouteIntentDecision]) -> list[RouteIntentDecision]:
-    merged: list[RouteIntentDecision] = []
-    index_by_route: dict[str, int] = {}
-    for item in items:
-        existing_index = index_by_route.get(item.route)
-        if existing_index is None:
-            index_by_route[item.route] = len(merged)
-            merged.append(item.model_copy())
-            continue
-        current = merged[existing_index]
-        intent = item.intent.strip()
-        if intent and intent not in current.intent:
-            current.intent = f"{current.intent}; {intent}"
-    return merged
+# def merge_route_intents(items: list[RouteIntentDecision]) -> list[RouteIntentDecision]:
+#     merged: list[RouteIntentDecision] = []
+#     index_by_route: dict[str, int] = {}
+#     for item in items:
+#         existing_index = index_by_route.get(item.route)
+#         if existing_index is None:
+#             index_by_route[item.route] = len(merged)
+#             merged.append(item.model_copy())
+#             continue
+#         current = merged[existing_index]
+#         intent = item.intent.strip()
+#         if intent and intent not in current.intent:
+#             current.intent = f"{current.intent}; {intent}"
+#     return merged
 
 
 def route_after_agent(current_agent:str) -> str:

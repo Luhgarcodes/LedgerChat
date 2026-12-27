@@ -4,6 +4,7 @@ from api.schemas import PendingTransfer
 from graph.workflow import build_chat_graph
 from llm.gateway import message_text
 
+
 chat_graph = build_chat_graph()
 CONFIRM_OR_CANCEL = {"confirm", "cancel"}
 WAITING_REPLY = (

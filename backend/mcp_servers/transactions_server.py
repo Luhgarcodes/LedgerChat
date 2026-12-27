@@ -11,16 +11,25 @@ mcp = MCPServer("transactions_server")
 
 
 @mcp.tool()
-async def list_transactions(account_number:str, limit:int = 20) -> list[TransactionOut]:
-    """List the logged-in customer's transactions."""
+async def list_transactions(account_number:str|None = None, limit:int = 20) -> list[TransactionOut]:
+    """List the logged-in customer's transactions.
+    If account_number is omitted, return transactions across all of their accounts.
+    If account_number is given, return transactions for that account only.
+    """
     with SessionLocal() as db:
         customer = _current_customer(db)
-        accounts = db.scalars(
-            select(Transaction).join(Account,Transaction.account_id == Account.id).where(Account.account_number == account_number)
+        stmt = (
+            select(Transaction)
+            .join(Account,Transaction.account_id == Account.id)
             .where(Account.customer_id == customer.id)
-            .order_by(Transaction.created_at.desc()).limit(limit)
+        )
+
+        if account_number and account_number.strip() and account_number.strip().lower() not in {"all","none","null"}:
+            stmt = stmt.where(Account.account_number == account_number.strip())
+        transactions = db.scalars(
+            stmt.order_by(Transaction.created_at.desc()).limit(limit)
         ).all()
-        return [TransactionOut.model_validate(account) for account in accounts]
+        return [TransactionOut.model_validate(transaction) for transaction in transactions]
 
 @mcp.tool()
 async def get_transaction(reference:str) -> TransactionOut:

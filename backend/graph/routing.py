@@ -11,9 +11,11 @@ Each item is a RouteIntentDecision: route + the intent that specialist should pe
 
 Choose route from:
 - accounts: account list, account type, status, currency, or balance
-- transactions: transaction history, a transaction reference, amount, or status
 - services: profile, name, email, KYC status, or saved beneficiaries
-- transfer: send money, pay a beneficiary, or move funds between the customer's own accounts
+- transactions: transaction history, a transaction reference, amount, status,
+  or any question that asks to show/list/check a past transfer
+- transfer: ONLY when the customer wants to send money now, pay a beneficiary,
+  or move funds between their own accounts
 - unsupported: adding or deleting beneficiaries, banking policies, minimum-balance rules, or anything else
 
 Rules:
@@ -23,6 +25,8 @@ Rules:
 - If the message needs two or more specialists, include all of them.
 - If none of the specialists can handle it, return a single unsupported item.
 - Do not add extra routes that the message does not need.
+- "show", "what was", "how much was transferred", "history" -> transactions.
+- "transfer", "send", "pay", "move" with an amount to send now -> transfer.
 
 Expected output, matching RouteDecision:
 {
