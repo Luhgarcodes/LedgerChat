@@ -70,7 +70,7 @@ async def answer_customer_question(
             "message": message,
             "access_token": access_token,
             "pending": values.get("pending"),
-            "route": "unsupported",
+            "routesIntentDecisions": [],
             "reply": "",
             "approval_decision": None,
         },

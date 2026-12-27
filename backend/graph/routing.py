@@ -2,27 +2,73 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from graph.state import ChatState
 from llm.gateway import get_chat_model
 
 ROUTER_PROMPT = """
-You route a banking chat message to exactly one specialist.
-Choose:
+You route a banking chat message to every specialist that must act on it.
+Return one or more items in selectedRoute. Split compound requests.
+Each item is a RouteIntentDecision: route + the intent that specialist should perform.
+
+Choose route from:
 - accounts: account list, account type, status, currency, or balance
 - transactions: transaction history, a transaction reference, amount, or status
 - services: profile, name, email, KYC status, or saved beneficiaries
 - transfer: send money, pay a beneficiary, or move funds between the customer's own accounts
 - unsupported: adding or deleting beneficiaries, banking policies, minimum-balance rules, or anything else
+
+Rules:
+- Use only the route values listed above.
+- Put a distinct intent string on each item: what that specialist should do, based on the customer message.
+- Preserve the order the customer asked for.
+- If the message needs two or more specialists, include all of them.
+- If none of the specialists can handle it, return a single unsupported item.
+- Do not add extra routes that the message does not need.
+
+Expected output, matching RouteDecision:
+{
+  "selectedRoute": [
+    {
+      "route": "accounts",
+      "intent": "show current account balance"
+    }
+  ]
+}
+
+Compound example:
+{
+  "selectedRoute": [
+    {
+      "route": "accounts",
+      "intent": "show current account balance"
+    },
+    {
+      "route": "transactions",
+      "intent": "list recent transactions"
+    }
+  ]
+}
 """
 
 
-class RouteDecision(BaseModel):
+class RouteIntentDecision(BaseModel):
     route: Literal["accounts", "transactions", "services", "unsupported", "transfer"] = Field(
         description="The specialist that should handle this message."
     )
+    intent:str = Field(
+        description="The intent of the message. that need to do by the specialist."
+    )
+
+class RouteDecision(BaseModel):
+    selectedRoute: list[RouteIntentDecision] = Field(
+        description="The list of routes that are available to handle the message."
+    )
+# class RouteDecision(BaseModel):
+#     route: Literal["accounts", "transactions", "services", "unsupported", "transfer"] = Field(
+#         description="The specialist that should handle this message."
+#     )
 
 
-async def classify_route(message: str, state: ChatState) -> str:
+async def classify_route(message: str, state) -> str:
     model = get_chat_model().with_structured_output(RouteDecision, method="json_schema")
     decision = await model.ainvoke(
         [
@@ -31,5 +77,5 @@ async def classify_route(message: str, state: ChatState) -> str:
         ]
     )
     if isinstance(decision, RouteDecision):
-        return decision.route
-    return RouteDecision(route=decision).route
+        return decision.selectedRoute
+    return RouteDecision(decision).selectedRoute

@@ -6,7 +6,7 @@ from agents.accounts_agent import answer_account_question
 from agents.service_agent import answer_service_question
 from agents.transaction_agent import answer_transaction_question
 from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
-from graph.routing import classify_route
+from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatState
 from graph.checkpoints import checkpointer
 from services.audit import pending_audit_details, record_customer_event
@@ -15,30 +15,68 @@ from services.audit import pending_audit_details, record_customer_event
 
 CONFIRM = {"confirm"}
 CANCEL = {"cancel"}
+AGENT_ORDER = ["accounts",
+    "transactions",
+    "services",
+    "transfer",
+    "unsupported",]
 
+
+AVAILABLE_ROUTES = [
+    "accounts",
+    "transactions",
+    "services",
+    "transfer",
+    "unsupported",
+]
+
+ROUTE_MAP = {
+    "accounts": "accounts",
+    "transactions": "transactions",
+    "services": "services",
+    "transfer": "transfer",
+    "approval": "approval",
+    "execute": "execute",
+    "cancel": "cancel",
+    "unsupported": "unsupported",
+    END: END,
+}
 
 
 async def route_node(state: ChatState) -> dict:
     
     if state.get("pending") is not None:
-        return {"route": "approval"}
-
-    route = await classify_route(state["message"], state)
-    return {"route": route}
+        return {"routesIntentDecisions": "approval"}
+    routesIntentDecisions = await classify_route(state["message"], state)
+    if len(routesIntentDecisions) == 0:
+        return {"routesIntentDecisions": [RouteIntentDecision(route="unsupported", intent="unsupported")]}
+    routesIntentDecisions = sorted(
+        routesIntentDecisions,
+        key=lambda item: AGENT_ORDER.index(item.route),
+    )
+    return {"routesIntentDecisions": routesIntentDecisions}
 
 
 async def accounts_node(state: ChatState) -> dict:
-    reply = await answer_account_question(state["message"], state["access_token"])
+    ripped_route_msg = rippedRouteMsg("accounts", state)
+    print("ripped_route😂😂😂😂😂😂😂_msg--------",ripped_route_msg)
+    reply = await answer_account_question(ripped_route_msg, state["access_token"])
     return {"reply": reply}
 
 
 async def transactions_node(state: ChatState) -> dict:
-    reply = await answer_transaction_question(state["message"], state["access_token"])
+    ripped_route_msg = rippedRouteMsg("transactions", state)
+    reply = await answer_transaction_question(ripped_route_msg, state["access_token"])
     return {"reply": reply}
 
 
+async def summarizer_node(state: ChatState) -> dict:
+    return {"reply": "I'm sorry, I can't help with that. Please try again."}
+
+
 async def services_node(state: ChatState) -> dict:
-    reply = await answer_service_question(state["message"], state["access_token"])
+    ripped_route_msg = rippedRouteMsg("services", state)
+    reply = await answer_service_question(ripped_route_msg, state["access_token"])
     return {"reply": reply}
 
 
@@ -144,7 +182,13 @@ async def unsupported_node(state: ChatState) -> dict:
 
 
 def choose_route(state: ChatState) -> str:
-    return state["route"]
+
+    for routeIntentDecision in state["routesIntentDecisions"]:
+        if routeIntentDecision.route in AVAILABLE_ROUTES:
+            return routeIntentDecision.route
+    return "unsupported"
+
+    # return state["route"]
 
 
 def after_transfer(state: ChatState) -> Literal["approval", "__end__"]:
@@ -152,17 +196,22 @@ def after_transfer(state: ChatState) -> Literal["approval", "__end__"]:
         return "approval"
     return END
 
-ROUTE_MAP = {
-    "accounts": "accounts",
-    "transactions": "transactions",
-    "services": "services",
-    "transfer": "transfer",
-    "approval": "approval",
-    "execute": "execute",
-    "cancel": "cancel",
-    "unsupported": "unsupported",
-}
+def route_after_agent(current_agent:str) -> str:
 
+    def route(state:ChatState) -> str:
+        selected_route = state["routesIntentDecisions"]
+        ripped_routes = [route.route for route in selected_route]
+        current_index = ripped_routes.index(current_agent) 
+        next_index = current_index + 1 if current_index < (len(ripped_routes) - 1) else 0
+        return '__end__'
+        # return ripped_routes[next_index]
+    return route
+
+
+def rippedRouteMsg(current_agent:str, state:ChatState) -> str:
+    selected_routes = state["routesIntentDecisions"]
+    ripped_routes = [route for route in selected_routes if route.route == current_agent]
+    return ripped_routes[0].intent
 
 def build_chat_graph():
     graph = StateGraph(ChatState)
@@ -174,11 +223,12 @@ def build_chat_graph():
     graph.add_node("approval", approval_node)
     graph.add_node("execute", execute_node)
     graph.add_node("cancel", cancel_node)
+    graph.add_node("summarizer", summarizer_node)
     graph.add_node("unsupported", unsupported_node)
 
     graph.add_edge(START, "route")
     graph.add_conditional_edges("route", choose_route, ROUTE_MAP)
-    graph.add_edge("accounts", END)
+    graph.add_conditional_edges("accounts",route_after_agent('accounts'), ROUTE_MAP)
     graph.add_edge("transactions", END)
     graph.add_edge("services", END)
 

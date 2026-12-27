@@ -1,6 +1,7 @@
 from typing import Literal, TypedDict
 
 from api.schemas import PendingTransfer
+from graph.routing import RouteIntentDecision
 
 RouteName = Literal[
     "accounts",
@@ -18,6 +19,6 @@ class ChatState(TypedDict):
     message: str
     access_token: str
     pending: PendingTransfer | None
-    route: RouteName
+    routesIntentDecisions: list[RouteIntentDecision]
     reply: str
     approval_decision: str | None
