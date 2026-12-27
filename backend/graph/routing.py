@@ -77,5 +77,6 @@ async def classify_route(message: str, state) -> str:
         ]
     )
     if isinstance(decision, RouteDecision):
+        print("decision😂😂😂😂😂selectedRoute", decision.selectedRoute)
         return decision.selectedRoute
     return RouteDecision(decision).selectedRoute

@@ -1,27 +1,13 @@
-import os
-
-# Keep LiteLLM from fetching the remote cost map on first local-model call.
-os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
-
-from langchain_litellm import ChatLiteLLM
+from langchain.chat_models import init_chat_model
 
 from config import settings
 
 
-def _ollama_openai_base_url() -> str:
-    base = settings.OLLAMA_BASE_URL.rstrip("/")
-    if base.endswith("/v1"):
-        return base
-    return f"{base}/v1"
-
-
 def get_chat_model():
-    # Ollama's OpenAI-compatible API keeps tool calling working with system prompts.
-    return ChatLiteLLM(
-        model=f"openai/{settings.OLLAMA_MODEL}",
-        api_base=_ollama_openai_base_url(),
-        api_key="ollama",
-        temperature=0,
+    return init_chat_model(
+        settings.GEMINI_MODEL,
+        model_provider="google_genai",
+        api_key=settings.GEMINI_API_KEY,
     )
 
 

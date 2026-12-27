@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen3:4b-q4_K_M"
+    NVIDIA_API_KEY: str
+    NVIDIA_MODEL: str = "qwen/qwen4-35b-a3b"
 
     @field_validator("DATABASE_URL")
     @classmethod

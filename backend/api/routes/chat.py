@@ -6,6 +6,7 @@ from agents.coordinator import answer_customer_question
 from api.dependencies.auth import get_current_customer, oauth2_scheme
 from api.schemas import ChatReply, ChatRequest, PendingTransfer
 from database.models import Customer
+from llm.gateway import message_text
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -31,8 +32,7 @@ async def chat(
             detail="The banking assistant could not answer right now.",
         )
 
-    if not isinstance(reply, str):
-        reply = str(reply)
+    reply = message_text(reply)
     if isinstance(pending, dict):
         pending = PendingTransfer.model_validate(pending)
 

@@ -6,6 +6,7 @@ from agents.accounts_agent import answer_account_question
 from agents.service_agent import answer_service_question
 from agents.transaction_agent import answer_transaction_question
 from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
+from agents.summarizer_agent import summarize_agent_responses
 from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatState
 from graph.checkpoints import checkpointer
@@ -19,7 +20,7 @@ AGENT_ORDER = ["accounts",
     "transactions",
     "services",
     "transfer",
-    "unsupported",]
+    "summarizer",]
 
 
 AVAILABLE_ROUTES = [
@@ -27,7 +28,7 @@ AVAILABLE_ROUTES = [
     "transactions",
     "services",
     "transfer",
-    "unsupported",
+    "summarizer",
 ]
 
 ROUTE_MAP = {
@@ -38,8 +39,8 @@ ROUTE_MAP = {
     "approval": "approval",
     "execute": "execute",
     "cancel": "cancel",
+    "summarizer": "summarizer",
     "unsupported": "unsupported",
-    END: END,
 }
 
 
@@ -59,31 +60,41 @@ async def route_node(state: ChatState) -> dict:
 
 async def accounts_node(state: ChatState) -> dict:
     ripped_route_msg = rippedRouteMsg("accounts", state)
-    print("ripped_route😂😂😂😂😂😂😂_msg--------",ripped_route_msg)
     reply = await answer_account_question(ripped_route_msg, state["access_token"])
-    return {"reply": reply}
+    summarizer_state = state["summarizer"]
+    summarizer_state["accounts_summary"] = reply
+    return {"reply": reply, "summarizer": summarizer_state}
 
 
 async def transactions_node(state: ChatState) -> dict:
     ripped_route_msg = rippedRouteMsg("transactions", state)
     reply = await answer_transaction_question(ripped_route_msg, state["access_token"])
-    return {"reply": reply}
+    summarizer_state = state["summarizer"]
+    summarizer_state["transactions_summary"] = reply
+    return {"reply": reply, "summarizer": summarizer_state}
 
 
 async def summarizer_node(state: ChatState) -> dict:
-    return {"reply": "I'm sorry, I can't help with that. Please try again."}
+    reply = await summarize_agent_responses(
+        state["message"],
+        state.get("summarizer"),
+    )
+    return {"reply": reply}
 
 
 async def services_node(state: ChatState) -> dict:
     ripped_route_msg = rippedRouteMsg("services", state)
     reply = await answer_service_question(ripped_route_msg, state["access_token"])
-    return {"reply": reply}
+    summarizer_state = state["summarizer"]
+    summarizer_state["services_summary"] = reply
+    return {"reply": reply, "summarizer": summarizer_state}
 
 
 async def transfer_node(state: ChatState) -> dict:
+    ripped_route_msg = rippedRouteMsg("transfer", state)
     try:
         reply, pending = await preview_chat_transfer(
-            state["message"],
+            ripped_route_msg,
             state["access_token"],
         )
         return {"reply": reply, "pending": pending, "approval_decision": None}
@@ -201,10 +212,10 @@ def route_after_agent(current_agent:str) -> str:
     def route(state:ChatState) -> str:
         selected_route = state["routesIntentDecisions"]
         ripped_routes = [route.route for route in selected_route]
-        current_index = ripped_routes.index(current_agent) 
+        current_index = ripped_routes.index(current_agent)
         next_index = current_index + 1 if current_index < (len(ripped_routes) - 1) else 0
-        return '__end__'
-        # return ripped_routes[next_index]
+        returnRoute = ripped_routes[next_index]
+        return  returnRoute if next_index > 0 else 'summarizer'
     return route
 
 
@@ -229,8 +240,9 @@ def build_chat_graph():
     graph.add_edge(START, "route")
     graph.add_conditional_edges("route", choose_route, ROUTE_MAP)
     graph.add_conditional_edges("accounts",route_after_agent('accounts'), ROUTE_MAP)
-    graph.add_edge("transactions", END)
-    graph.add_edge("services", END)
+    graph.add_conditional_edges("transactions",route_after_agent('transactions'), ROUTE_MAP)
+    graph.add_conditional_edges("services",route_after_agent('services'), ROUTE_MAP)
+    graph.add_edge("summarizer", END)
 
     graph.add_conditional_edges(
         "transfer",

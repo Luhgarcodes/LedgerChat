@@ -4,7 +4,7 @@ import sys
 
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
-from llm.gateway import get_chat_model
+from llm.gateway import get_chat_model, message_text
 from fastmcp.client.transports import StdioTransport
 from fastmcp import Client
 
@@ -50,6 +50,5 @@ async def answer_transaction_question(message: str, access_token: str) -> str:
         result = await agent.ainvoke(
             {"messages": [{"role": "user", "content": message}]}
         )
-    content = result["messages"][-1].content
-    return content if isinstance(content, str) else str(content)
+    return message_text(result["messages"][-1].content)
 

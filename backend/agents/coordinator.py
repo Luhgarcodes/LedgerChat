@@ -2,6 +2,7 @@ from langgraph.types import Command
 
 from api.schemas import PendingTransfer
 from graph.workflow import build_chat_graph
+from llm.gateway import message_text
 
 chat_graph = build_chat_graph()
 CONFIRM_OR_CANCEL = {"confirm", "cancel"}
@@ -24,9 +25,7 @@ def _thread_config(thread_id: str | None) -> dict:
 
 def _reply_and_pending(result) -> tuple[str, PendingTransfer | None]:
     values = result if isinstance(result, dict) else {}
-    reply = values.get("reply", "")
-    if not isinstance(reply, str):
-        reply = str(reply)
+    reply = message_text(values.get("reply", ""))
 
     pending = _pending_out(values.get("pending"))
     interrupts = values.get("__interrupt__") or ()
@@ -72,6 +71,13 @@ async def answer_customer_question(
             "pending": values.get("pending"),
             "routesIntentDecisions": [],
             "reply": "",
+            "summarizer": {
+                "accounts_summary": "",
+                "transactions_summary": "",
+                "services_summary": "",
+                "transfer_summary": "",
+                "unsupported_summary": "",
+            },
             "approval_decision": None,
         },
         config,
