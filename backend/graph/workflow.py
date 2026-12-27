@@ -20,7 +20,8 @@ AGENT_ORDER = ["accounts",
     "transactions",
     "services",
     "transfer",
-    "summarizer",]
+    "summarizer",
+    "unsupported",]
 
 
 AVAILABLE_ROUTES = [
@@ -55,7 +56,7 @@ async def route_node(state: ChatState) -> dict:
         routesIntentDecisions,
         key=lambda item: AGENT_ORDER.index(item.route),
     )
-    return {"routesIntentDecisions": routesIntentDecisions}
+    return {"routesIntentDecisions": merge_route_intents(routesIntentDecisions)}
 
 
 async def accounts_node(state: ChatState) -> dict:
@@ -97,7 +98,9 @@ async def transfer_node(state: ChatState) -> dict:
             ripped_route_msg,
             state["access_token"],
         )
-        return {"reply": reply, "pending": pending, "approval_decision": None}
+        summarizer_state = state["summarizer"]
+        summarizer_state["transfer_summary"] = reply
+        return {"reply": reply, "pending": pending, "approval_decision": None, "summarizer": summarizer_state}
     except Exception as exc:
         return {
             "reply": str(exc) or "The transfer could not be prepared.",
@@ -207,22 +210,50 @@ def after_transfer(state: ChatState) -> Literal["approval", "__end__"]:
         return "approval"
     return END
 
+def merge_route_intents(items: list[RouteIntentDecision]) -> list[RouteIntentDecision]:
+    merged: list[RouteIntentDecision] = []
+    index_by_route: dict[str, int] = {}
+    for item in items:
+        existing_index = index_by_route.get(item.route)
+        if existing_index is None:
+            index_by_route[item.route] = len(merged)
+            merged.append(item.model_copy())
+            continue
+        current = merged[existing_index]
+        intent = item.intent.strip()
+        if intent and intent not in current.intent:
+            current.intent = f"{current.intent}; {intent}"
+    return merged
+
+
 def route_after_agent(current_agent:str) -> str:
 
     def route(state:ChatState) -> str:
         selected_route = state["routesIntentDecisions"]
         ripped_routes = [route.route for route in selected_route]
         current_index = ripped_routes.index(current_agent)
-        next_index = current_index + 1 if current_index < (len(ripped_routes) - 1) else 0
-        returnRoute = ripped_routes[next_index]
-        return  returnRoute if next_index > 0 else 'summarizer'
+        next_index = current_index + 1
+        while next_index < len(ripped_routes) and ripped_routes[next_index] == current_agent:
+            next_index += 1
+        if next_index >= len(ripped_routes):
+            return "summarizer"
+        return ripped_routes[next_index]
     return route
 
 
 def rippedRouteMsg(current_agent:str, state:ChatState) -> str:
     selected_routes = state["routesIntentDecisions"]
-    ripped_routes = [route for route in selected_routes if route.route == current_agent]
-    return ripped_routes[0].intent
+    intents = [
+        route.intent.strip()
+        for route in selected_routes
+        if route.route == current_agent and route.intent.strip()
+    ]
+    return "; ".join(intents)
+
+def after_summarizer(state: ChatState) -> Literal["approval", "__end__"]:
+    if state.get("pending") is not None:
+        return "approval"
+    return END
 
 def build_chat_graph():
     graph = StateGraph(ChatState)
@@ -242,13 +273,18 @@ def build_chat_graph():
     graph.add_conditional_edges("accounts",route_after_agent('accounts'), ROUTE_MAP)
     graph.add_conditional_edges("transactions",route_after_agent('transactions'), ROUTE_MAP)
     graph.add_conditional_edges("services",route_after_agent('services'), ROUTE_MAP)
-    graph.add_edge("summarizer", END)
-
+    # graph.add_edge("summarizer", END)
+    # graph.add_conditional_edges(
+    #     "transfer",
+    #     after_transfer,
+    #     {"approval": "approval", END: END},
+    # )
+    graph.add_edge("transfer", "summarizer")
     graph.add_conditional_edges(
-        "transfer",
-        after_transfer,
-        {"approval": "approval", END: END},
-    )
+    "summarizer",
+    after_summarizer,
+    {"approval": "approval", END: END},
+)
     graph.add_conditional_edges(
         "approval",
         approval_decision,
