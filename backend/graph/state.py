@@ -34,3 +34,4 @@ class ChatState(TypedDict):
     reply: str
     summarizer: SummarizerState
     approval_decision: str | None
+    input_blocked: bool

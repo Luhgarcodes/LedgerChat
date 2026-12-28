@@ -11,6 +11,7 @@ SENSITIVE_KEYS = {
 }
 
 NODE_LABELS = {
+    "guard": "Checking your message",
     "route": "Routing your request",
     "accounts": "Accounts assistant is working",
     "transactions": "Transactions assistant is working",

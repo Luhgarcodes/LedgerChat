@@ -71,6 +71,7 @@ def _chat_input(message: str, access_token: str, pending) -> dict:
             "unsupported_summary": "",
         },
         "approval_decision": None,
+        "input_blocked": False,
     }
 
 

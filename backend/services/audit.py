@@ -67,6 +67,7 @@ def record_customer_event(
     access_token: str,
     action: str,
     details: dict[str, Any] | None = None,
+    entity_type: str = "transfer",
 ) -> None:
     """Write a customer audit row in its own committed session."""
     with SessionLocal() as db:
@@ -74,7 +75,7 @@ def record_customer_event(
             db,
             actor_id=actor_id_from_token(access_token),
             action=action,
-            entity_type="transfer",
+            entity_type=entity_type,
             details=details,
         )
         db.commit()

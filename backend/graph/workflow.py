@@ -1,6 +1,6 @@
 import logging
 from typing import Literal
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -18,6 +18,7 @@ from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatState
 from graph.checkpoints import checkpointer
 from graph.streaming import emit, emit_status
+from security.guardrails import BLOCKED_REPLY, check_input
 from services.audit import pending_audit_details, record_customer_event
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,43 @@ ROUTE_MAP = {
     "summarizer": "summarizer",
     "unsupported": "unsupported",
 }
+
+
+async def guard_node(state: ChatState) -> dict:
+    emit_status("guard")
+    verdict = check_input(state["message"])
+    if verdict.allowed:
+        return {"input_blocked": False}
+
+    logger.warning("Chat input blocked: %s", verdict.reason)
+    try:
+        record_customer_event(
+            state["access_token"],
+            "chat.input_blocked",
+            {"reason": verdict.reason},
+            entity_type="chat",
+        )
+    except Exception:
+        logger.exception("Could not audit blocked chat input")
+
+    emit({"type": "token", "text": BLOCKED_REPLY})
+    messages = [AIMessage(content=BLOCKED_REPLY)]
+    history = state.get("messages") or []
+    if history and isinstance(history[-1], HumanMessage) and history[-1].id:
+        # Same id replaces the stored text so later routing never re-reads the injection.
+        messages.insert(0, HumanMessage(content="[message blocked]", id=history[-1].id))
+    return {
+        "input_blocked": True,
+        "reply": BLOCKED_REPLY,
+        "routesIntentDecisions": [],
+        "messages": messages,
+    }
+
+
+def after_guard(state: ChatState) -> Literal["route", "__end__"]:
+    if state.get("input_blocked"):
+        return END
+    return "route"
 
 
 async def route_node(state: ChatState) -> dict:
@@ -301,6 +339,7 @@ def after_summarizer(state: ChatState) -> Literal["approval", "__end__"]:
 
 def build_chat_graph():
     graph = StateGraph(ChatState)
+    graph.add_node("guard", guard_node)
     graph.add_node("route", route_node)
     graph.add_node("accounts", accounts_node)
     graph.add_node("transactions", transactions_node)
@@ -312,7 +351,8 @@ def build_chat_graph():
     graph.add_node("summarizer", summarizer_node)
     graph.add_node("unsupported", unsupported_node)
 
-    graph.add_edge(START, "route")
+    graph.add_edge(START, "guard")
+    graph.add_conditional_edges("guard", after_guard, {"route": "route", END: END})
     graph.add_conditional_edges("route", choose_route, ROUTE_MAP)
     graph.add_conditional_edges("accounts",route_after_agent('accounts'), ROUTE_MAP)
     graph.add_conditional_edges("transactions",route_after_agent('transactions'), ROUTE_MAP)

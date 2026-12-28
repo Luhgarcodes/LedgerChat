@@ -9,6 +9,8 @@ from fastmcp.client.transports import StdioTransport
 from fastmcp import Client
 
 from agents.tool_stream import run_tool_agent
+from security.guardrails import TOOL_DATA_RULES, tool_output_guard
+from security.pii_redaction import pii_middleware
 
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -45,6 +47,7 @@ async def answer_transaction_question(message: str, access_token: str) -> str:
         agent = create_agent(
             get_chat_model(),
             tools,
-            system_prompt = SYSTEM_PROMPT,
+            system_prompt = SYSTEM_PROMPT + TOOL_DATA_RULES,
+            middleware = [*pii_middleware(), tool_output_guard],
         )
         return await run_tool_agent("transactions", agent, message)
