@@ -7,7 +7,8 @@ from fastmcp.client.transports import StdioTransport
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
 
-from llm.gateway import get_chat_model, message_text
+from agents.tool_stream import run_tool_agent
+from llm.gateway import get_chat_model
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -47,8 +48,4 @@ async def answer_account_question(message: str, access_token: str) -> str:
             tools,
             system_prompt=SYSTEM_PROMPT,
         )
-        result = await agent.ainvoke(
-            {"messages": [{"role": "user", "content": message}]}
-        )
-
-    return message_text(result["messages"][-1].content)
+        return await run_tool_agent("accounts", agent, message)

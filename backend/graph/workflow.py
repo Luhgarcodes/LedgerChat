@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
@@ -10,9 +11,10 @@ from agents.summarizer_agent import summarize_agent_responses
 from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatState
 from graph.checkpoints import checkpointer
+from graph.streaming import emit, emit_status
 from services.audit import pending_audit_details, record_customer_event
 
-
+logger = logging.getLogger(__name__)
 
 CONFIRM = {"confirm"}
 CANCEL = {"cancel"}
@@ -46,16 +48,18 @@ ROUTE_MAP = {
 
 
 async def route_node(state: ChatState) -> dict:
-    
+    emit_status("route")
     if state.get("pending") is not None:
+        emit({"type": "route", "routes": ["approval"]})
         return {"routesIntentDecisions": "approval"}
     routesIntentDecisions = await classify_route(state["message"], state)
     if len(routesIntentDecisions) == 0:
-        return {"routesIntentDecisions": [RouteIntentDecision(route="unsupported", intent="unsupported")]}
+        routesIntentDecisions = [RouteIntentDecision(route="unsupported", intent="unsupported")]
     routesIntentDecisions = sorted(
         routesIntentDecisions,
         key=lambda item: AGENT_ORDER.index(item.route),
     )
+    emit({"type": "route", "routes": [item.route for item in routesIntentDecisions]})
     return {"routesIntentDecisions": routesIntentDecisions}
 
 
@@ -101,11 +105,16 @@ async def transfer_node(state: ChatState) -> dict:
         summarizer_state = state["summarizer"]
         summarizer_state["transfer_summary"] = reply
         return {"reply": reply, "pending": pending, "approval_decision": None, "summarizer": summarizer_state}
-    except Exception as exc:
+    except Exception:
+        logger.exception("Transfer preview failed")
+        reply = "The transfer could not be prepared. Please try again."
+        summarizer_state = state["summarizer"]
+        summarizer_state["transfer_summary"] = reply
         return {
-            "reply": str(exc) or "The transfer could not be prepared.",
+            "reply": reply,
             "pending": None,
             "approval_decision": None,
+            "summarizer": summarizer_state,
         }
 
 
@@ -121,6 +130,7 @@ async def approval_decision(state: ChatState) -> Literal["execute", "cancel", "_
     return END
 
 async def approval_node(state: ChatState) -> dict:
+    emit_status("approval")
     pending = state.get("pending")
     if pending is None:
         return {
@@ -174,6 +184,7 @@ async def execute_node(state: ChatState) -> dict:
 
 
 async def cancel_node(state: ChatState) -> dict:
+    emit_status("cancel")
     record_customer_event(
         state["access_token"],
         "transfer.cancelled",
@@ -186,12 +197,15 @@ async def cancel_node(state: ChatState) -> dict:
 
 
 async def unsupported_node(state: ChatState) -> dict:
+    emit_status("unsupported")
+    reply = (
+        "I can help with accounts, transactions, profile, KYC, "
+        "saved beneficiaries, and transfers. Policy questions "
+        "are not available in chat yet."
+    )
+    emit({"type": "token", "text": reply})
     return {
-        "reply": (
-            "I can help with accounts, transactions, profile, KYC, "
-            "saved beneficiaries, and transfers. Policy questions "
-            "are not available in chat yet."
-        )
+        "reply": reply
     }
 
 

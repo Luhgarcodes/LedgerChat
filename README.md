@@ -303,7 +303,7 @@ All customer routes except login require `Authorization: Bearer <token>`.
 | `POST` | `/beneficiaries` | Add a beneficiary |
 | `DELETE` | `/beneficiaries/{id}` | Delete a beneficiary |
 | `POST` | `/transfers` | Simulated transfer. Optional `Idempotency-Key` header |
-| `POST` | `/chat` | Chat with the banking assistant |
+| `POST` | `/chat/stream` | Chat with the banking assistant over Server-Sent Events |
 
 Example login:
 
@@ -318,10 +318,10 @@ On macOS or Linux, use `\` instead of `^` for line continuation.
 
 1. The customer signs in on the Next.js UI. The app stores the JWT and calls FastAPI.
 2. FastAPI authenticates the customer and scopes every query to that customer.
-3. `/chat` forwards the message to a specialist agent.
+3. `/chat/stream` runs the LangGraph coordinator, which forwards the message to a specialist agent.
 4. The specialist launches the matching MCP server over stdio and passes the JWT as `MCP_ACCESS_TOKEN`.
 5. MCP tools read PostgreSQL using the token identity. Tool arguments cannot impersonate another customer.
-6. The Groq model answers from tool results. The API returns `{ "reply": "..." }`.
+6. The Groq model answers from tool results. The API streams `status`, `route`, `tool_start`, `tool_end`, and `token` events, then a `final` event with `reply` and `pending`, followed by `data: [DONE]`.
 
 The LangGraph coordinator classifies a message as `accounts`, `transactions`, `services`, or `unsupported`, then routes to the matching specialist.
 

@@ -1,5 +1,5 @@
 import { BackendError } from "@/lib/backend";
-import { handleChat } from "@/lib/chat";
+import { handleChatStream } from "@/lib/chat";
 import { clearSessionToken, getSessionToken } from "@/lib/session";
 import type { PendingAction } from "@/lib/types";
 
@@ -23,8 +23,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await handleChat({ token, message, pending });
-    return Response.json(result);
+    return await handleChatStream({ token, message, pending });
   } catch (error) {
     if (error instanceof BackendError) {
       if (error.status === 401) {

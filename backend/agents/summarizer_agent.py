@@ -1,4 +1,5 @@
-from llm.gateway import get_chat_model, message_text
+from graph.streaming import emit, emit_status
+from llm.gateway import get_chat_model, message_delta, message_text
 
 SUMMARY_FIELDS = (
     ("accounts", "accounts_summary"),
@@ -43,16 +44,22 @@ def _filled_sections(summarizer: dict | None) -> list[tuple[str, str]]:
 
 
 async def summarize_agent_responses(message: str, summarizer: dict | None) -> str:
+    emit_status("summarizer")
     sections = _filled_sections(summarizer)
     if not sections:
-        return "I could not complete that request. Please try again."
+        reply = "I could not complete that request. Please try again."
+        emit({"type": "token", "text": reply})
+        return reply
     if len(sections) == 1:
-        return sections[0][1]
+        reply = sections[0][1]
+        emit({"type": "token", "text": reply})
+        return reply
 
     specialist_block = "\n\n".join(
         f"{label}:\n{text}" for label, text in sections
     )
-    result = await get_chat_model().ainvoke(
+    reply = ""
+    async for chunk in get_chat_model().astream(
         [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
@@ -63,5 +70,9 @@ async def summarize_agent_responses(message: str, summarizer: dict | None) -> st
                 ),
             },
         ]
-    )
-    return message_text(result.content)
+    ):
+        delta = message_delta(chunk.content)
+        if delta:
+            reply += delta
+            emit({"type": "token", "text": delta})
+    return message_text(reply)

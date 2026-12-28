@@ -1,39 +1,48 @@
+import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 
-from agents.coordinator import answer_customer_question
+from agents.coordinator import stream_customer_question
 from api.dependencies.auth import get_current_customer, oauth2_scheme
-from api.schemas import ChatReply, ChatRequest, PendingTransfer
+from api.schemas import ChatRequest
 from database.models import Customer
-from llm.gateway import message_text
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
 
 
-@router.post("/chat", response_model=ChatReply)
-async def chat(
+@router.post("/chat/stream")
+async def chat_stream(
     body: ChatRequest,
     token: str = Depends(oauth2_scheme),
     customer: Customer = Depends(get_current_customer),
 ):
-    """Answer a banking question for the logged-in customer."""
-    try:
-        reply, pending = await answer_customer_question(
-            body.message,
-            token,
-            str(customer.id),
-        )
-    except Exception:
-        logger.exception("Chat coordinator failed")
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The banking assistant could not answer right now.",
-        )
+    """Stream agent status, tool calls, tokens, and the final chat reply."""
 
-    reply = message_text(reply)
-    if isinstance(pending, dict):
-        pending = PendingTransfer.model_validate(pending)
+    async def events():
+        try:
+            async for event in stream_customer_question(
+                body.message,
+                token,
+                str(customer.id),
+            ):
+                yield f"data: {json.dumps(event, default=str)}\n\n"
+        except Exception:
+            logger.exception("Chat stream failed")
+            error = {
+                "type": "error",
+                "detail": "The banking assistant could not answer right now.",
+            }
+            yield f"data: {json.dumps(error)}\n\n"
+        yield "data: [DONE]\n\n"
 
-    return ChatReply(reply=reply, pending=pending)
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

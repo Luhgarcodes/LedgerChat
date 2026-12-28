@@ -4,11 +4,11 @@ import sys
 
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
-from llm.gateway import get_chat_model, message_text
+from llm.gateway import get_chat_model
 from fastmcp.client.transports import StdioTransport
 from fastmcp import Client
 
-
+from agents.tool_stream import run_tool_agent
 
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -47,8 +47,4 @@ async def answer_transaction_question(message: str, access_token: str) -> str:
             tools,
             system_prompt = SYSTEM_PROMPT,
         )
-        result = await agent.ainvoke(
-            {"messages": [{"role": "user", "content": message}]}
-        )
-    return message_text(result["messages"][-1].content)
-
+        return await run_tool_agent("transactions", agent, message)

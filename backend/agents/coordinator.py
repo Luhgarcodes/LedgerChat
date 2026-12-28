@@ -1,6 +1,9 @@
+from collections.abc import AsyncIterator
+
 from langgraph.types import Command
 
 from api.schemas import PendingTransfer
+from graph.streaming import NODE_LABELS
 from graph.workflow import build_chat_graph
 from llm.gateway import message_text
 
@@ -16,6 +19,13 @@ def _pending_out(value):
     if value is None or isinstance(value, PendingTransfer):
         return value
     return PendingTransfer.model_validate(value)
+
+
+def _pending_json(value):
+    pending = _pending_out(value)
+    if pending is None:
+        return None
+    return pending.model_dump(mode="json")
 
 
 def _thread_config(thread_id: str | None) -> dict:
@@ -43,57 +53,80 @@ def _reply_and_pending(result) -> tuple[str, PendingTransfer | None]:
     return reply, pending
 
 
-async def answer_customer_question(
+def _chat_input(message: str, access_token: str, pending) -> dict:
+    return {
+        "message": message,
+        "access_token": access_token,
+        "pending": pending,
+        "routesIntentDecisions": [],
+        "reply": "",
+        "summarizer": {
+            "accounts_summary": "",
+            "transactions_summary": "",
+            "services_summary": "",
+            "transfer_summary": "",
+            "unsupported_summary": "",
+        },
+        "approval_decision": None,
+    }
+
+
+async def _snapshot_result(config: dict) -> dict:
+    snapshot = await chat_graph.aget_state(config)
+    result = dict(snapshot.values or {})
+    interrupts = []
+    for task in snapshot.tasks or ():
+        interrupts.extend(getattr(task, "interrupts", None) or ())
+    if interrupts:
+        result["__interrupt__"] = interrupts
+    return result
+
+
+async def stream_customer_question(
     message: str,
     access_token: str,
     thread_id: str | None = None,
-) -> tuple[str, PendingTransfer | None]:
+) -> AsyncIterator[dict]:
     config = _thread_config(thread_id)
     snapshot = await chat_graph.aget_state(config)
     waiting = bool(snapshot.next)
     values = snapshot.values or {}
 
+    yield {"type": "status", "node": "chat", "label": "Starting"}
+
     if waiting:
         if message.strip().lower() not in CONFIRM_OR_CANCEL:
-            return WAITING_REPLY, _pending_out(values.get("pending"))
-        result = await chat_graph.ainvoke(
-            Command(
-                resume=message.strip().lower(),
-                update={"access_token": access_token, "message": message},
-            ),
-            config,
+            yield {
+                "type": "status",
+                "node": "approval",
+                "label": NODE_LABELS["approval"],
+            }
+            yield {
+                "type": "final",
+                "reply": WAITING_REPLY,
+                "pending": _pending_json(values.get("pending")),
+            }
+            return
+        graph_input = Command(
+            resume=message.strip().lower(),
+            update={"access_token": access_token, "message": message},
         )
-        return _reply_and_pending(result)
+    else:
+        graph_input = _chat_input(message, access_token, values.get("pending"))
 
-    result = await chat_graph.ainvoke(
-        {
-            "message": message,
-            "access_token": access_token,
-            "pending": values.get("pending"),
-            "routesIntentDecisions": [],
-            "reply": "",
-            "summarizer": {
-                "accounts_summary": "",
-                "transactions_summary": "",
-                "services_summary": "",
-                "transfer_summary": "",
-                "unsupported_summary": "",
-            },
-            "approval_decision": None,
-        },
+    async for part in chat_graph.astream(
+        graph_input,
         config,
-    )
-    return _reply_and_pending(result)
+        stream_mode=["custom"],
+        version="v2",
+    ):
+        data = part.get("data")
+        if part.get("type") == "custom" and isinstance(data, dict) and data.get("type"):
+            yield data
 
-
-if __name__ == "__main__":
-    import asyncio
-
-    result = asyncio.run(
-        answer_customer_question(
-            "I want to know my account balance.",
-            "1234567890",
-            "debug-thread",
-        )
-    )
-    print(result)
+    reply, pending = _reply_and_pending(await _snapshot_result(config))
+    yield {
+        "type": "final",
+        "reply": reply,
+        "pending": _pending_json(pending),
+    }

@@ -12,6 +12,15 @@ def get_chat_model():
 
 
 def message_text(content) -> str:
+    return _message_parts(content).strip()
+
+
+def message_delta(content) -> str:
+    """Return streamed token text without stripping surrounding spaces."""
+    return _message_parts(content)
+
+
+def _message_parts(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -27,7 +36,7 @@ def message_text(content) -> str:
                 text = getattr(block, "text", None)
                 if isinstance(text, str):
                     parts.append(text)
-        return "".join(parts).strip()
+        return "".join(parts)
     return str(content)
 
 

@@ -5,9 +5,10 @@ from pathlib import Path
 
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from api.schemas import AccountOut, BeneficiaryOut, PendingTransfer, TransferOut
+from graph.streaming import emit, emit_status, safe_args
 from llm.gateway import get_chat_model
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -18,7 +19,7 @@ Return only values that are explicitly present.
 - from_account_number: source account number, if stated
 - to_account_number: destination account number, if stated
 - to_name: beneficiary name or nickname, if the destination is a person
-- amount: transfer amount
+- amount: transfer amount as a number only, without currency words
 - description: optional note
 Do not invent account numbers or amounts.
 """
@@ -30,6 +31,19 @@ class TransferDraft(BaseModel):
     to_name: str | None = Field(default=None)
     amount: Decimal | None = Field(default=None)
     description: str | None = Field(default=None)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def parse_amount(cls, value):
+        if value is None or value == "":
+            return None
+        if isinstance(value, (Decimal, int, float)):
+            return value
+        text = str(value).strip().lower().replace(",", "")
+        for token in ("₹", "rs.", "rs", "inr", "rupees", "rupee"):
+            text = text.replace(token, " ")
+        cleaned = " ".join(text.split())
+        return cleaned or None
 
 
 def _transport(module: str, access_token: str) -> StdioTransport:
@@ -59,11 +73,24 @@ def _tool_error(result) -> str:
 
 
 async def _call_tool(module: str, access_token: str, name: str, arguments: dict | None = None):
-    async with Client(_transport(module, access_token)) as client:
-        result = await client.call_tool(name, arguments or {}, raise_on_error=False)
-        if result.is_error:
-            raise ValueError(_tool_error(result))
-        return result.data
+    emit(
+        {
+            "type": "tool_start",
+            "agent": "transfer",
+            "tool": name,
+            "args": safe_args(arguments or {}),
+        }
+    )
+    try:
+        async with Client(_transport(module, access_token)) as client:
+            result = await client.call_tool(name, arguments or {}, raise_on_error=False)
+            if result.is_error:
+                raise ValueError(_tool_error(result))
+            emit({"type": "tool_end", "agent": "transfer", "tool": name, "ok": True})
+            return result.data
+    except Exception:
+        emit({"type": "tool_end", "agent": "transfer", "tool": name, "ok": False})
+        raise
 
 
 def _looks_like_account_number(value: str | None) -> bool:
@@ -193,6 +220,7 @@ async def resolve_transfer_draft(draft: TransferDraft, access_token: str) -> Tra
 
 
 async def preview_chat_transfer(message: str, access_token: str) -> tuple[str, PendingTransfer | None]:
+    emit_status("transfer", "Extracting transfer details")
     draft = await resolve_transfer_draft(await extract_transfer_draft(message), access_token)
     missing = []
     if not draft.from_account_number:
@@ -228,6 +256,7 @@ async def preview_chat_transfer(message: str, access_token: str) -> tuple[str, P
 
 
 async def execute_chat_transfer(pending: PendingTransfer | dict | None, access_token: str) -> str:
+    emit_status("execute")
     confirmed = _as_pending_state(pending)
     if confirmed is None:
         raise ValueError("There is no transfer waiting for confirmation.")

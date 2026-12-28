@@ -79,12 +79,26 @@ export type ChatWidget =
   | { type: "transfer"; transfer: TransferResult }
   | { type: "confirm"; pending: PendingAction };
 
-export type ChatResponse = {
-  reply: string;
-  widgets?: ChatWidget[];
-  pending?: PendingAction | null;
-  suggestions?: string[];
+export type ChatActivity = {
+  id: string;
+  kind: "status" | "route" | "tool";
+  label: string;
+  ok?: boolean;
 };
+
+export type ChatStreamEvent =
+  | { type: "status"; node?: string; label?: string }
+  | { type: "route"; routes?: string[] }
+  | {
+      type: "tool_start";
+      agent?: string;
+      tool?: string;
+      args?: Record<string, unknown>;
+    }
+  | { type: "tool_end"; agent?: string; tool?: string; ok?: boolean }
+  | { type: "token"; text?: string }
+  | { type: "final"; reply?: string; pending?: PendingAction | null }
+  | { type: "error"; detail?: string };
 
 export type ChatMessage = {
   id: string;
@@ -92,4 +106,6 @@ export type ChatMessage = {
   content: string;
   widgets?: ChatWidget[];
   suggestions?: string[];
+  activity?: ChatActivity[];
+  streaming?: boolean;
 };
