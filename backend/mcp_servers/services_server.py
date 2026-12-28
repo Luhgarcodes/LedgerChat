@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from api.schemas import BeneficiaryOut, CustomerOut, PendingTransfer, TransferOut
@@ -9,7 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_servers.auth import _current_customer
 from services.audit import record_audit
 from services.errors import ServiceError
-from services.transfers import MAX_TRANSFER_AMOUNT, transfer_funds
+from services.transfers import MAX_TRANSFER_AMOUNT, PENDING_TRANSFER_TTL, transfer_funds
 from sqlalchemy import select
 
 
@@ -111,6 +112,7 @@ async def preview_transfer(
             to_label=to_label,
             from_label=from_label,
             idempotency_key=str(uuid.uuid4()),
+            expires_at=datetime.now(timezone.utc) + PENDING_TRANSFER_TTL,
         )
         record_audit(
             db,

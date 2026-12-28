@@ -12,6 +12,7 @@ from graph.streaming import emit, emit_status, safe_args
 from llm.gateway import get_chat_model
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+EXPIRED_REPLY = "This transfer request has expired. Please start a new transfer."
 
 EXTRACT_PROMPT = """
 Extract a transfer request from the customer's message.
@@ -145,6 +146,11 @@ def _as_pending_state(pending) -> PendingTransfer | None:
     return PendingTransfer.model_validate(pending)
 
 
+def is_pending_expired(pending) -> bool:
+    state = _as_pending_state(pending)
+    return state is not None and state.is_expired()
+
+
 async def extract_transfer_draft(message: str) -> TransferDraft:
     model = get_chat_model().with_structured_output(TransferDraft, method="json_schema")
     draft = await model.ainvoke(
@@ -260,6 +266,8 @@ async def execute_chat_transfer(pending: PendingTransfer | dict | None, access_t
     confirmed = _as_pending_state(pending)
     if confirmed is None:
         raise ValueError("There is no transfer waiting for confirmation.")
+    if confirmed.is_expired():
+        raise ValueError(EXPIRED_REPLY)
 
     receipt = _as_transfer(
         await _call_tool(

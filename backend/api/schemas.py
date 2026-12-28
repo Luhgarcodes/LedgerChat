@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -100,6 +100,15 @@ class PendingTransfer(BaseModel):
     to_label: str
     from_label: str
     idempotency_key: str
+    expires_at: datetime | None = None
+
+    def is_expired(self) -> bool:
+        if self.expires_at is None:
+            return True
+        expires_at = self.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) >= expires_at
 
 
 class ChatRequest(BaseModel):

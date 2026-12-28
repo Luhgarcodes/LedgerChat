@@ -61,6 +61,7 @@ export type PendingTransfer = {
   to_label: string;
   from_label: string;
   idempotency_key: string;
+  expires_at?: string | null;
 };
 
 export type PendingDeleteBeneficiary = {

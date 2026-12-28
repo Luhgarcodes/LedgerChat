@@ -16,9 +16,6 @@ async def run_tool_agent(agent_name: str, agent, message: str,history: list|None
         name = event.get("name") or ""
         data = event.get("data") or {}
 
-        print("=====================😂😂😂😂===========================")
-        print(kind, name, data)
-        print("=====================😂😂😂😂===========================")
         if kind == "on_tool_start":
             emit(
                 {

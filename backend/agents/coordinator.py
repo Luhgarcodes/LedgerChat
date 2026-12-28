@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
+from agents.transfer_agent import is_pending_expired
 from api.schemas import PendingTransfer
 from graph.streaming import NODE_LABELS
 from graph.workflow import build_chat_graph
@@ -97,7 +98,8 @@ async def stream_customer_question(
     yield {"type": "status", "node": "chat", "label": "Starting"}
 
     if waiting:
-        if message.strip().lower() not in CONFIRM_OR_CANCEL:
+        expired = is_pending_expired(values.get("pending"))
+        if not expired and message.strip().lower() not in CONFIRM_OR_CANCEL:
             yield {
                 "type": "status",
                 "node": "approval",

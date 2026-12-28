@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from services.errors import (
 )
 
 MAX_TRANSFER_AMOUNT = Decimal("1000000.00")
+PENDING_TRANSFER_TTL = timedelta(minutes=5)
 _IDEMPOTENCY_NAMESPACE = uuid.UUID("6f1c2f1e-5b0a-4c53-9d0b-3b1f4a2d7e11")
 
 

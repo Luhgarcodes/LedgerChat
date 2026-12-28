@@ -7,7 +7,12 @@ from langgraph.types import Command, interrupt
 from agents.accounts_agent import answer_account_question
 from agents.service_agent import answer_service_question
 from agents.transaction_agent import answer_transaction_question
-from agents.transfer_agent import execute_chat_transfer, preview_chat_transfer
+from agents.transfer_agent import (
+    EXPIRED_REPLY,
+    execute_chat_transfer,
+    is_pending_expired,
+    preview_chat_transfer,
+)
 from agents.summarizer_agent import summarize_agent_responses
 from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatState
@@ -50,7 +55,9 @@ ROUTE_MAP = {
 
 async def route_node(state: ChatState) -> dict:
     emit_status("route")
-    if state.get("pending") is not None:
+    pending = state.get("pending")
+    expired = is_pending_expired(pending)
+    if pending is not None and not expired:
         emit({"type": "route", "routes": ["approval"]})
         return {"routesIntentDecisions": "approval"}
     routesIntentDecisions = await classify_route(state["message"], state)
@@ -61,7 +68,10 @@ async def route_node(state: ChatState) -> dict:
         key=lambda item: AGENT_ORDER.index(item.route),
     )
     emit({"type": "route", "routes": [item.route for item in routesIntentDecisions]})
-    return {"routesIntentDecisions": routesIntentDecisions}
+    update = {"routesIntentDecisions": routesIntentDecisions}
+    if expired:
+        update["pending"] = None
+    return update
 
 
 async def accounts_node(state: ChatState) -> dict:
@@ -142,6 +152,19 @@ async def approval_node(state: ChatState) -> dict:
             "pending": None,
         }
 
+    if is_pending_expired(pending):
+        record_customer_event(
+            state["access_token"],
+            "transfer.expired",
+            pending_audit_details(pending),
+        )
+        return {
+            "reply": EXPIRED_REPLY,
+            "approval_decision": None,
+            "pending": None,
+            "messages": [AIMessage(content=EXPIRED_REPLY)],
+        }
+
     if hasattr(pending, "model_dump"):
         payload = pending.model_dump(mode="json")
     else:
@@ -179,9 +202,10 @@ async def execute_node(state: ChatState) -> dict:
         reply = await execute_chat_transfer(state.get("pending"), state["access_token"])
         return {"reply": reply, "pending": None,"messages": [AIMessage(content=reply)]}
     except Exception as exc:
+        pending = state.get("pending")
         return {
             "reply": str(exc) or "The transfer could not be completed.",
-            "pending": state.get("pending"),
+            "pending": None if is_pending_expired(pending) else pending,
             "messages": [AIMessage(content=str(exc) or "The transfer could not be completed.")],
         }
 
