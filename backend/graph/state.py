@@ -1,4 +1,7 @@
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
+
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
 
 from api.schemas import PendingTransfer
 from graph.routing import RouteIntentDecision
@@ -23,6 +26,7 @@ class SummarizerState(TypedDict):
     unsupported_summary: str
 
 class ChatState(TypedDict):
+    messages: Annotated[list[AnyMessage],add_messages]
     message: str
     access_token: str
     pending: PendingTransfer | None

@@ -1,8 +1,11 @@
 from typing import Literal
 
+from langchain_core.messages import SystemMessage
 from pydantic import BaseModel, Field
 
 from llm.gateway import get_chat_model
+
+HISTORY_LIMIT = 10
 
 ROUTER_PROMPT = """
 You route a banking chat message to every specialist that must act on it.
@@ -27,6 +30,20 @@ Rules:
 - Do not add extra routes that the message does not need.
 - "show", "what was", "how much was transferred", "history" -> transactions.
 - "transfer", "send", "pay", "move" with an amount to send now -> transfer.
+
+Conversation context:
+- Earlier turns of the conversation may appear before the latest customer message.
+- Route ONLY the latest customer message. Earlier turns are context, not new requests.
+- If the latest message refers to something from earlier ("above transaction",
+  "that transfer", "it", "same account", "that beneficiary"), copy the exact
+  identifier (transaction reference, account number, beneficiary name) from the
+  earlier turns into the intent, so the specialist can act without the history.
+
+Follow-up example:
+Earlier: "get the date of transaction TRF-123-C"
+Latest: "what amount was transferred in above transaction"
+-> {"selectedRoute": [{"route": "transactions",
+     "intent": "show the amount of transaction TRF-123-C"}]}
 
 Expected output, matching RouteDecision:
 {
@@ -73,14 +90,11 @@ class RouteDecision(BaseModel):
 
 
 async def classify_route(message: str, state) -> str:
+    history = (state.get("messages") or [])[-HISTORY_LIMIT:]
+    if not history:
+      history = [{"role": "user", "content": message}]
     model = get_chat_model().with_structured_output(RouteDecision, method="json_schema")
-    decision = await model.ainvoke(
-        [
-            {"role": "system", "content": ROUTER_PROMPT},
-            {"role": "user", "content": message},
-        ]
-    )
+    decision = await model.ainvoke([SystemMessage(content=ROUTER_PROMPT), *history])
     if isinstance(decision, RouteDecision):
-        print("decision😂😂😂😂😂selectedRoute", decision.selectedRoute)
         return decision.selectedRoute
     return RouteDecision(decision).selectedRoute

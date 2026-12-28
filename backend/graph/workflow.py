@@ -1,5 +1,6 @@
 import logging
 from typing import Literal
+from langchain_core.messages import AIMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -84,7 +85,9 @@ async def summarizer_node(state: ChatState) -> dict:
         state["message"],
         state.get("summarizer"),
     )
-    return {"reply": reply}
+    return {"reply": reply,
+        "messages": [AIMessage(content=reply)]
+    }
 
 
 async def services_node(state: ChatState) -> dict:
@@ -174,11 +177,12 @@ async def execute_node(state: ChatState) -> dict:
             pending_audit_details(state.get("pending")),
         )
         reply = await execute_chat_transfer(state.get("pending"), state["access_token"])
-        return {"reply": reply, "pending": None}
+        return {"reply": reply, "pending": None,"messages": [AIMessage(content=reply)]}
     except Exception as exc:
         return {
             "reply": str(exc) or "The transfer could not be completed.",
             "pending": state.get("pending"),
+            "messages": [AIMessage(content=str(exc) or "The transfer could not be completed.")],
         }
 
 
@@ -193,6 +197,7 @@ async def cancel_node(state: ChatState) -> dict:
     return {
         "reply": "The transfer was cancelled.",
         "pending": None,
+        "messages": [AIMessage(content="The transfer was cancelled.")],
     }
 
 
@@ -205,7 +210,8 @@ async def unsupported_node(state: ChatState) -> dict:
     )
     emit({"type": "token", "text": reply})
     return {
-        "reply": reply
+        "reply": reply,
+        "messages": [AIMessage(content=reply)]
     }
 
 

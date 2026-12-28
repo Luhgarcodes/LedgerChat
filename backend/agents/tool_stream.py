@@ -2,13 +2,14 @@ from graph.streaming import emit, emit_status, safe_args
 from llm.gateway import message_text
 
 
-async def run_tool_agent(agent_name: str, agent, message: str) -> str:
+async def run_tool_agent(agent_name: str, agent, message: str,history: list|None=None) -> str:
+    messages = [ *(history or []), {"role": "user", "content": message}]
     """Run a specialist agent and stream tool activity."""
     emit_status(agent_name)
     final_text = ""
 
     async for event in agent.astream_events(
-        {"messages": [{"role": "user", "content": message}]},
+        {"messages": messages},
         version="v2",
     ):
         kind = event.get("event")

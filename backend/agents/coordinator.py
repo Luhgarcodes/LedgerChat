@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 
+from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from api.schemas import PendingTransfer
@@ -55,6 +56,7 @@ def _reply_and_pending(result) -> tuple[str, PendingTransfer | None]:
 
 def _chat_input(message: str, access_token: str, pending) -> dict:
     return {
+        "messages": [HumanMessage(content=message)],
         "message": message,
         "access_token": access_token,
         "pending": pending,
