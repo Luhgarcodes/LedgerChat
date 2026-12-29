@@ -34,7 +34,11 @@ def _pending_json(value):
 def _thread_config(thread_id: str | None) -> dict:
     if not thread_id:
         raise ValueError("A chat thread id is required.")
-    return {"configurable": {"thread_id": str(thread_id)}}
+    thread_id = str(thread_id)
+    return {
+        "configurable": {"thread_id": thread_id},
+        "metadata": {"thread_id": thread_id},
+    }
 
 
 def _reply_and_pending(result) -> tuple[str, PendingTransfer | None]:

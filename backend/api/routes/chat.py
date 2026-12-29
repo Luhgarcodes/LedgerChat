@@ -1,5 +1,6 @@
 import json
 import logging
+import uuid
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -13,6 +14,11 @@ router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
 
 
+def owned_thread_id(customer_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
+    """Bind a conversation to the signed-in customer for checkpoint ownership."""
+    return f"{customer_id}:{conversation_id}"
+
+
 @router.post("/chat/stream")
 async def chat_stream(
     body: ChatRequest,
@@ -20,13 +26,14 @@ async def chat_stream(
     customer: Customer = Depends(get_current_customer),
 ):
     """Stream agent status, tool calls, tokens, and the final chat reply."""
+    thread_id = owned_thread_id(customer.id, body.conversation_id)
 
     async def events():
         try:
             async for event in stream_customer_question(
                 body.message,
                 token,
-                str(customer.id),
+                thread_id,
             ):
                 yield f"data: {json.dumps(event, default=str)}\n\n"
         except Exception:

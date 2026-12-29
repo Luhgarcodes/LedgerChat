@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MenuIcon, SendIcon } from "lucide-react";
+import { MenuIcon, PlusIcon, SendIcon } from "lucide-react";
 
 import { ChatActivityList } from "@/components/chat/activity";
 import { ChatSidebar } from "@/components/chat/sidebar";
@@ -19,6 +19,11 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { parseSseEvents } from "@/lib/chat-stream";
+import {
+  clearConversationId,
+  getConversationId,
+  resetConversationId,
+} from "@/lib/conversation";
 import { initials } from "@/lib/format";
 import type {
   ChatActivity,
@@ -120,6 +125,14 @@ export function ChatApp() {
   const [sending, setSending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const conversationIdRef = useRef<string | null>(null);
+
+  function conversationId() {
+    if (!conversationIdRef.current) {
+      conversationIdRef.current = getConversationId();
+    }
+    return conversationIdRef.current;
+  }
 
   async function loadOverview() {
     const response = await fetch("/api/overview");
@@ -181,7 +194,11 @@ export function ChatApp() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, pending }),
+        body: JSON.stringify({
+          message,
+          pending,
+          conversation_id: conversationId(),
+        }),
       });
       if (response.status === 401) {
         router.replace("/login");
@@ -283,7 +300,19 @@ export function ChatApp() {
     }
   }
 
+  function startNewChat() {
+    if (sending) {
+      return;
+    }
+    conversationIdRef.current = resetConversationId();
+    setMessages([STARTER]);
+    setPending(null);
+    setInput("");
+  }
+
   async function logout() {
+    clearConversationId();
+    conversationIdRef.current = null;
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
@@ -327,13 +356,23 @@ export function ChatApp() {
               <ChatSidebar {...sidebarProps} />
             </SheetContent>
           </Sheet>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold">Chat with banking</h1>
             <p className="truncate text-xs text-muted-foreground">
               Live agent status, tool calls, and streamed replies from the
               banking assistant.
             </p>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={startNewChat}
+            disabled={sending}
+          >
+            <PlusIcon />
+            New chat
+          </Button>
         </header>
 
         <ScrollArea viewportRef={viewportRef} className="min-h-0 flex-1">

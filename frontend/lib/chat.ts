@@ -4,12 +4,14 @@ import type { PendingAction } from "@/lib/types";
 type ChatContext = {
   token: string;
   message: string;
+  conversationId: string;
   pending?: PendingAction | null;
 };
 
 export async function handleChatStream({
   token,
   message,
+  conversationId,
   pending,
 }: ChatContext): Promise<Response> {
   let response: Response;
@@ -20,7 +22,11 @@ export async function handleChatStream({
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ message, pending }),
+      body: JSON.stringify({
+        message,
+        pending,
+        conversation_id: conversationId,
+      }),
       cache: "no-store",
     });
   } catch {

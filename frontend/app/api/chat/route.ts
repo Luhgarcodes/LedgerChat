@@ -1,5 +1,6 @@
 import { BackendError } from "@/lib/backend";
 import { handleChatStream } from "@/lib/chat";
+import { isConversationId } from "@/lib/conversation";
 import { clearSessionToken, getSessionToken } from "@/lib/session";
 import type { PendingAction } from "@/lib/types";
 
@@ -10,20 +11,35 @@ export async function POST(request: Request) {
   }
 
   let message = "";
+  let conversationId = "";
   let pending: PendingAction | null = null;
   try {
     const body = (await request.json()) as {
       message?: string;
+      conversation_id?: string;
       pending?: PendingAction | null;
     };
     message = body.message ?? "";
+    conversationId = body.conversation_id ?? "";
     pending = body.pending ?? null;
   } catch {
     return Response.json({ detail: "A chat message is required." }, { status: 400 });
   }
 
+  if (!isConversationId(conversationId)) {
+    return Response.json(
+      { detail: "A conversation id is required." },
+      { status: 400 },
+    );
+  }
+
   try {
-    return await handleChatStream({ token, message, pending });
+    return await handleChatStream({
+      token,
+      message,
+      conversationId,
+      pending,
+    });
   } catch (error) {
     if (error instanceof BackendError) {
       if (error.status === 401) {

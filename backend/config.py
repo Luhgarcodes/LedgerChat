@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     NVIDIA_API_KEY: str | None = None
     NVIDIA_MODEL: str = "qwen/qwen4-35b-a3b"
 
+    LANGSMITH_TRACING: bool = True
+    LANGSMITH_API_KEY: str | None = None
+    LANGSMITH_PROJECT: str = "ledger-agent"
+    LANGSMITH_ENDPOINT: str = "https://api.langsmith.com"
+    LANGSMITH_HIDE_PAYLOADS: bool = True
+
     @field_validator("DATABASE_URL")
     @classmethod
     def use_psycopg_driver(cls, v: str) -> str:
