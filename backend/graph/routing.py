@@ -89,7 +89,7 @@ class RouteDecision(BaseModel):
 #     )
 
 
-async def classify_route(message: str, state) -> str:
+async def classify_route(message: str, state) -> list[RouteIntentDecision]:
     history = (state.get("messages") or [])[-HISTORY_LIMIT:]
     if not history:
       history = [{"role": "user", "content": message}]

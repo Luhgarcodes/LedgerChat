@@ -394,6 +394,7 @@ def build_chat_graph():
     # )
     graph.add_edge("transfer", "summarizer")
     graph.add_edge("summarizer", "output_guard")
+    graph.add_edge("unsupported", "output_guard")
     graph.add_conditional_edges(
         "output_guard",
         after_output_guard,
@@ -407,6 +408,5 @@ def build_chat_graph():
 
     graph.add_edge("execute", END)
     graph.add_edge("cancel", END)
-    graph.add_edge("unsupported", END)
 
     return graph.compile(checkpointer=checkpointer)
