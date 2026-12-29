@@ -1,4 +1,4 @@
-from graph.streaming import emit, emit_status
+from graph.streaming import emit_status
 from llm.gateway import get_chat_model, message_delta, message_text
 
 SUMMARY_FIELDS = (
@@ -47,13 +47,9 @@ async def summarize_agent_responses(message: str, summarizer: dict | None) -> st
     emit_status("summarizer")
     sections = _filled_sections(summarizer)
     if not sections:
-        reply = "I could not complete that request. Please try again."
-        emit({"type": "token", "text": reply})
-        return reply
+        return "I could not complete that request. Please try again."
     if len(sections) == 1:
-        reply = sections[0][1]
-        emit({"type": "token", "text": reply})
-        return reply
+        return sections[0][1]
 
     specialist_block = "\n\n".join(
         f"{label}:\n{text}" for label, text in sections
@@ -74,5 +70,4 @@ async def summarize_agent_responses(message: str, summarizer: dict | None) -> st
         delta = message_delta(chunk.content)
         if delta:
             reply += delta
-            emit({"type": "token", "text": delta})
     return message_text(reply)

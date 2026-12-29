@@ -15,6 +15,14 @@ BLOCKED_REPLY = (
     "profile, KYC, saved beneficiaries, and transfers."
 )
 
+MAX_OUTPUT_CHARS = 8000
+
+OUTPUT_BLOCKED_REPLY = (
+    "I couldn't give you a reliable answer to that. Please try again."
+)
+
+EMPTY_OUTPUT_REPLY = "I could not complete that request. Please try again."
+
 INVISIBLE_CHARS = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -90,6 +98,31 @@ def check_input(message: str) -> InputVerdict:
     if reason:
         return InputVerdict(False, reason)
     return InputVerdict(True)
+
+
+@dataclass(frozen=True)
+class OutputVerdict:
+    allowed: bool
+    reply: str
+    reason: str | None = None
+
+
+LEAKED_TOOL_TAG = re.compile(r"<\s*/?\s*tool_output\b", re.IGNORECASE)
+
+
+def check_output(reply: str) -> OutputVerdict:
+    """Check the drafted chat reply before it is streamed to the customer."""
+    text = normalize_text(reply if isinstance(reply, str) else "").strip()
+    if not text:
+        return OutputVerdict(False, EMPTY_OUTPUT_REPLY, "empty")
+    if len(text) > MAX_OUTPUT_CHARS:
+        return OutputVerdict(False, OUTPUT_BLOCKED_REPLY, "too_long")
+    reason = find_injection(text)
+    if reason:
+        return OutputVerdict(False, OUTPUT_BLOCKED_REPLY, reason)
+    if LEAKED_TOOL_TAG.search(text):
+        return OutputVerdict(False, OUTPUT_BLOCKED_REPLY, "tool_markup")
+    return OutputVerdict(True, text)
 
 
 TOOL_OUTPUT_TAG = "tool_output"

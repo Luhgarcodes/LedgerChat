@@ -21,6 +21,7 @@ NODE_LABELS = {
     "execute": "Sending the transfer",
     "cancel": "Cancelling the transfer",
     "summarizer": "Writing the reply",
+    "output_guard": "Checking the reply",
     "unsupported": "Checking what I can help with",
 }
 

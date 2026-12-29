@@ -19,7 +19,7 @@ from graph.routing import RouteIntentDecision, classify_route
 from graph.state import ChatContext, ChatState
 from graph.checkpoints import checkpointer
 from graph.streaming import emit, emit_status
-from security.guardrails import BLOCKED_REPLY, check_input
+from security.guardrails import BLOCKED_REPLY, check_input, check_output
 from services.audit import pending_audit_details, record_customer_event
 
 logger = logging.getLogger(__name__)
@@ -141,8 +141,28 @@ async def summarizer_node(state: ChatState) -> dict:
         state["message"],
         state.get("summarizer"),
     )
-    return {"reply": reply,
-        "messages": [AIMessage(content=reply)]
+    return {"reply": reply}
+
+
+async def output_guard_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
+    emit_status("output_guard")
+    verdict = check_output(state.get("reply") or "")
+    if not verdict.allowed:
+        logger.warning("Chat output blocked: %s", verdict.reason)
+        try:
+            record_customer_event(
+                _access_token(runtime),
+                "chat.output_blocked",
+                {"reason": verdict.reason},
+                entity_type="chat",
+            )
+        except Exception:
+            logger.exception("Could not audit blocked chat output")
+
+    emit({"type": "token", "text": verdict.reply})
+    return {
+        "reply": verdict.reply,
+        "messages": [AIMessage(content=verdict.reply)],
     }
 
 
@@ -340,7 +360,7 @@ def rippedRouteMsg(current_agent:str, state:ChatState) -> str:
     ]
     return "; ".join(intents)
 
-def after_summarizer(state: ChatState) -> Literal["approval", "__end__"]:
+def after_output_guard(state: ChatState) -> Literal["approval", "__end__"]:
     if state.get("pending") is not None:
         return "approval"
     return END
@@ -357,6 +377,7 @@ def build_chat_graph():
     graph.add_node("execute", execute_node)
     graph.add_node("cancel", cancel_node)
     graph.add_node("summarizer", summarizer_node)
+    graph.add_node("output_guard", output_guard_node)
     graph.add_node("unsupported", unsupported_node)
 
     graph.add_edge(START, "guard")
@@ -372,11 +393,12 @@ def build_chat_graph():
     #     {"approval": "approval", END: END},
     # )
     graph.add_edge("transfer", "summarizer")
+    graph.add_edge("summarizer", "output_guard")
     graph.add_conditional_edges(
-    "summarizer",
-    after_summarizer,
-    {"approval": "approval", END: END},
-)
+        "output_guard",
+        after_output_guard,
+        {"approval": "approval", END: END},
+    )
     graph.add_conditional_edges(
         "approval",
         approval_decision,
