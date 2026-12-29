@@ -1,4 +1,3 @@
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,14 +21,17 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 30
     
-    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY")
-    GROQ_MODEL: str = os.getenv("GROQ_MODEL")
-    OPEN_ROUTER_API_KEY: str | None = os.getenv("OPEN_ROUTER_API_KEY")
-    GEMINI_API_KEY: str
+    LLM_PROVIDER: str = "gemini"
+    LLM_MAX_TOKENS: int = 4096
+    GROQ_API_KEY: str | None = None
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
+    OPEN_ROUTER_API_KEY: str | None = None
+    OPEN_ROUTER_MODEL: str = "google/gemini-3.5-flash-lite"
+    GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen3:4b-q4_K_M"
-    NVIDIA_API_KEY: str
+    NVIDIA_API_KEY: str | None = None
     NVIDIA_MODEL: str = "qwen/qwen4-35b-a3b"
 
     @field_validator("DATABASE_URL")

@@ -1,14 +1,8 @@
-from langchain.chat_models import init_chat_model
-
-from config import settings
+from llm.model_router import get_chat_model as build_chat_model
 
 
 def get_chat_model():
-    return init_chat_model(
-        settings.GEMINI_MODEL,
-        model_provider="google_genai",
-        api_key=settings.GEMINI_API_KEY,
-    )
+    return build_chat_model()
 
 
 def message_text(content) -> str:

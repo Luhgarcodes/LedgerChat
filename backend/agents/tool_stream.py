@@ -1,6 +1,9 @@
 from graph.streaming import emit, emit_status, safe_args
 from llm.gateway import message_text
 
+# Each model turn costs ~10 graph steps (PII before/after_model nodes + model + tools).
+AGENT_RECURSION_LIMIT = 60
+
 
 async def run_tool_agent(agent_name: str, agent, message: str,history: list|None=None) -> str:
     messages = [ *(history or []), {"role": "user", "content": message}]
@@ -10,6 +13,7 @@ async def run_tool_agent(agent_name: str, agent, message: str,history: list|None
 
     async for event in agent.astream_events(
         {"messages": messages},
+        config={"recursion_limit": AGENT_RECURSION_LIMIT},
         version="v2",
     ):
         kind = event.get("event")
