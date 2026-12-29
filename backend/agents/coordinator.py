@@ -5,6 +5,7 @@ from langgraph.types import Command
 
 from agents.transfer_agent import is_pending_expired
 from api.schemas import PendingTransfer
+from graph.state import ChatContext
 from graph.streaming import NODE_LABELS
 from graph.workflow import build_chat_graph
 from llm.gateway import message_text
@@ -55,11 +56,10 @@ def _reply_and_pending(result) -> tuple[str, PendingTransfer | None]:
     return reply, pending
 
 
-def _chat_input(message: str, access_token: str, pending) -> dict:
+def _chat_input(message: str, pending) -> dict:
     return {
         "messages": [HumanMessage(content=message)],
         "message": message,
-        "access_token": access_token,
         "pending": pending,
         "routesIntentDecisions": [],
         "reply": "",
@@ -114,14 +114,15 @@ async def stream_customer_question(
             return
         graph_input = Command(
             resume=message.strip().lower(),
-            update={"access_token": access_token, "message": message},
+            update={"message": message},
         )
     else:
-        graph_input = _chat_input(message, access_token, values.get("pending"))
+        graph_input = _chat_input(message, values.get("pending"))
 
     async for part in chat_graph.astream(
         graph_input,
         config,
+        context=ChatContext(access_token=access_token),
         stream_mode=["custom"],
         version="v2",
     ):

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Annotated, Literal, TypedDict
 
 from langchain_core.messages import AnyMessage
@@ -25,10 +26,16 @@ class SummarizerState(TypedDict):
     transfer_summary: str
     unsupported_summary: str
 
+@dataclass
+class ChatContext:
+    """Per-request auth. Kept off ChatState so checkpoints and traces never store the JWT."""
+
+    access_token: str
+
+
 class ChatState(TypedDict):
     messages: Annotated[list[AnyMessage],add_messages]
     message: str
-    access_token: str
     pending: PendingTransfer | None
     routesIntentDecisions: list[RouteIntentDecision]
     reply: str

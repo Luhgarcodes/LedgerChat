@@ -2,6 +2,7 @@ import logging
 from typing import Literal
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
 from agents.accounts_agent import answer_account_question
@@ -15,7 +16,7 @@ from agents.transfer_agent import (
 )
 from agents.summarizer_agent import summarize_agent_responses
 from graph.routing import RouteIntentDecision, classify_route
-from graph.state import ChatState
+from graph.state import ChatContext, ChatState
 from graph.checkpoints import checkpointer
 from graph.streaming import emit, emit_status
 from security.guardrails import BLOCKED_REPLY, check_input
@@ -54,7 +55,14 @@ ROUTE_MAP = {
 }
 
 
-async def guard_node(state: ChatState) -> dict:
+def _access_token(runtime: Runtime[ChatContext]) -> str:
+    token = runtime.context.access_token if runtime.context else ""
+    if not token:
+        raise RuntimeError("Chat access token is missing from runtime context")
+    return token
+
+
+async def guard_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     emit_status("guard")
     verdict = check_input(state["message"])
     if verdict.allowed:
@@ -63,7 +71,7 @@ async def guard_node(state: ChatState) -> dict:
     logger.warning("Chat input blocked: %s", verdict.reason)
     try:
         record_customer_event(
-            state["access_token"],
+            _access_token(runtime),
             "chat.input_blocked",
             {"reason": verdict.reason},
             entity_type="chat",
@@ -112,17 +120,17 @@ async def route_node(state: ChatState) -> dict:
     return update
 
 
-async def accounts_node(state: ChatState) -> dict:
+async def accounts_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     ripped_route_msg = rippedRouteMsg("accounts", state)
-    reply = await answer_account_question(ripped_route_msg, state["access_token"])
+    reply = await answer_account_question(ripped_route_msg, _access_token(runtime))
     summarizer_state = state["summarizer"]
     summarizer_state["accounts_summary"] = reply
     return {"reply": reply, "summarizer": summarizer_state}
 
 
-async def transactions_node(state: ChatState) -> dict:
+async def transactions_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     ripped_route_msg = rippedRouteMsg("transactions", state)
-    reply = await answer_transaction_question(ripped_route_msg, state["access_token"])
+    reply = await answer_transaction_question(ripped_route_msg, _access_token(runtime))
     summarizer_state = state["summarizer"]
     summarizer_state["transactions_summary"] = reply
     return {"reply": reply, "summarizer": summarizer_state}
@@ -138,20 +146,20 @@ async def summarizer_node(state: ChatState) -> dict:
     }
 
 
-async def services_node(state: ChatState) -> dict:
+async def services_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     ripped_route_msg = rippedRouteMsg("services", state)
-    reply = await answer_service_question(ripped_route_msg, state["access_token"])
+    reply = await answer_service_question(ripped_route_msg, _access_token(runtime))
     summarizer_state = state["summarizer"]
     summarizer_state["services_summary"] = reply
     return {"reply": reply, "summarizer": summarizer_state}
 
 
-async def transfer_node(state: ChatState) -> dict:
+async def transfer_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     ripped_route_msg = rippedRouteMsg("transfer", state)
     try:
         reply, pending = await preview_chat_transfer(
             ripped_route_msg,
-            state["access_token"],
+            _access_token(runtime),
         )
         summarizer_state = state["summarizer"]
         summarizer_state["transfer_summary"] = reply
@@ -180,7 +188,7 @@ async def approval_decision(state: ChatState) -> Literal["execute", "cancel", "_
         return "cancel"
     return END
 
-async def approval_node(state: ChatState) -> dict:
+async def approval_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     emit_status("approval")
     pending = state.get("pending")
     if pending is None:
@@ -192,7 +200,7 @@ async def approval_node(state: ChatState) -> dict:
 
     if is_pending_expired(pending):
         record_customer_event(
-            state["access_token"],
+            _access_token(runtime),
             "transfer.expired",
             pending_audit_details(pending),
         )
@@ -230,14 +238,14 @@ async def approval_node(state: ChatState) -> dict:
         "approval_decision": None,
     }
 
-async def execute_node(state: ChatState) -> dict:
+async def execute_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     try:
         record_customer_event(
-            state["access_token"],
+            _access_token(runtime),
             "transfer.approved",
             pending_audit_details(state.get("pending")),
         )
-        reply = await execute_chat_transfer(state.get("pending"), state["access_token"])
+        reply = await execute_chat_transfer(state.get("pending"), _access_token(runtime))
         return {"reply": reply, "pending": None,"messages": [AIMessage(content=reply)]}
     except Exception as exc:
         pending = state.get("pending")
@@ -249,10 +257,10 @@ async def execute_node(state: ChatState) -> dict:
 
 
 
-async def cancel_node(state: ChatState) -> dict:
+async def cancel_node(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     emit_status("cancel")
     record_customer_event(
-        state["access_token"],
+        _access_token(runtime),
         "transfer.cancelled",
         pending_audit_details(state.get("pending")),
     )
@@ -338,7 +346,7 @@ def after_summarizer(state: ChatState) -> Literal["approval", "__end__"]:
     return END
 
 def build_chat_graph():
-    graph = StateGraph(ChatState)
+    graph = StateGraph(ChatState, context_schema=ChatContext)
     graph.add_node("guard", guard_node)
     graph.add_node("route", route_node)
     graph.add_node("accounts", accounts_node)
