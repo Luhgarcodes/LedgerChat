@@ -1,4 +1,6 @@
+import asyncio
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from api.routes.accounts import router as accounts_router
 from api.routes.auth import router as auth_router
@@ -6,12 +8,16 @@ from api.routes.beneficiaries import router as beneficiaries_router
 from api.routes.transfers import router as transfers_router
 from api.routes.chat import router as chat_router
 from graph.checkpoints import pool,checkpointer
+from observability.tracing import setup_tracing
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ls_client = setup_tracing()
     await pool.open()
     await checkpointer.setup()
     yield
+    if ls_client:
+        await asyncio.to_thread(ls_client.flush, 5)
     await pool.close()
 
 

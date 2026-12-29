@@ -5,6 +5,7 @@ from langgraph.types import Command
 
 from agents.transfer_agent import is_pending_expired
 from api.schemas import PendingTransfer
+from config import settings
 from graph.state import ChatContext
 from graph.streaming import NODE_LABELS
 from graph.workflow import build_chat_graph
@@ -37,6 +38,8 @@ def _thread_config(thread_id: str | None) -> dict:
     thread_id = str(thread_id)
     return {
         "configurable": {"thread_id": thread_id},
+        "run_name": "banking-chat",
+        "tags": [f"provider:{settings.LLM_PROVIDER}"],
         "metadata": {"thread_id": thread_id},
     }
 

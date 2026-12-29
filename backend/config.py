@@ -34,11 +34,11 @@ class Settings(BaseSettings):
     NVIDIA_API_KEY: str | None = None
     NVIDIA_MODEL: str = "qwen/qwen4-35b-a3b"
 
-    LANGSMITH_TRACING: bool = True
+    LANGSMITH_TRACING: bool = False
     LANGSMITH_API_KEY: str | None = None
     LANGSMITH_PROJECT: str = "ledger-agent"
-    LANGSMITH_ENDPOINT: str = "https://api.langsmith.com"
-    LANGSMITH_HIDE_PAYLOADS: bool = True
+    LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
+    LANGSMITH_HIDE_PAYLOADS: bool = False
 
     @field_validator("DATABASE_URL")
     @classmethod

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
+from langsmith import traceable
 from pydantic import BaseModel, Field, field_validator
 
 from api.schemas import AccountOut, BeneficiaryOut, PendingTransfer, TransferOut
@@ -73,6 +74,15 @@ def _tool_error(result) -> str:
     return message
 
 
+@traceable(
+    name="transfer_tool",
+    run_type="tool",
+    process_inputs=lambda inputs: {
+        "module": inputs.get("module"),
+        "tool": inputs.get("name"),
+        "arguments": inputs.get("arguments"),
+    },
+)
 async def _call_tool(module: str, access_token: str, name: str, arguments: dict | None = None):
     emit(
         {
